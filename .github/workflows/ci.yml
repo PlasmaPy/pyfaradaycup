@@ -44,18 +44,18 @@ jobs:
       matrix:
         include:
 
-        - name: Tests, Python 3.14
+        - name: Tests, Python 3.14, Ubuntu
           # Doctests are run only for most recent Python (see noxfile.py)
           os: ubuntu-latest
           python: '3.14'
           nox_session: tests-3.14
 
-        - name: Tests, Python 3.13
+        - name: Tests, Python 3.13, Windows
           os: windows-latest
           python: '3.13'
           nox_session: tests-3.13
 
-        - name: Tests with code coverage and Dagster, Python 3.14
+        - name: Tests with code coverage and Dagster, Python 3.14, Ubuntu
           os: ubuntu-latest
           python: '3.14'
           nox_session: dagster_with_coverage
