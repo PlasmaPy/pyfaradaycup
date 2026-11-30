@@ -104,7 +104,7 @@ def _format_value(value: Any) -> str:  # noqa: ANN401
         # Take the fewest digits that identify the value at its own
         # precision, and write them like Python's repr. NumPy's str of a
         # float32 depends on the version of NumPy: 1e6 is "1000000.0" with
-        # NumPy 1.21 and "1e+06" with NumPy 2.5.
+        # NumPy 2.2 and "1e+06" with NumPy 2.3.
         return repr(float(np.format_float_scientific(value, unique=True)))
     if isinstance(value, (bool, np.bool_, int, np.integer, float, np.floating)):
         return str(value)
@@ -278,9 +278,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     paths = [pathlib.Path(arg) for arg in argv] or sorted(skeleton_dir.glob("*.cdf"))
     for path in paths:
         text = describe_cdf(path)
-        # Path.write_text has no newline parameter before Python 3.10.
-        with description_path(path).open("w", encoding="utf-8", newline="\n") as file:
-            file.write(text)
+        description_path(path).write_text(text, encoding="utf-8", newline="\n")
         print(f"Wrote {description_path(path)}")  # noqa: T201
 
 
