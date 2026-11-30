@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.9"
+# requires-python = ">=3.13"
 # dependencies = [ "nox[uv]", "nox-uv", "uv" ]
 # ///
 
@@ -30,13 +30,9 @@ import nox_uv
 
 nox.options.default_venv_backend = "uv"
 
-nox.options.sessions = ["tests-3.9", "dagster_with_coverage", "lint", "typecheck"]
+nox.options.sessions = ["tests-3.13", "dagster_with_coverage", "lint", "typecheck"]
 
 SUPPORTED_PYTHON_VERSIONS: tuple[str, ...] = (
-    "3.9",
-    "3.10",
-    "3.11",
-    "3.12",
     "3.13",
     "3.14",
 )
