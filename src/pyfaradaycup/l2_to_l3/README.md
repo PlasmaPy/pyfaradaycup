@@ -159,10 +159,11 @@ Behaviors of IDL that are reproduced:
 ### Analysis of a spectrum (`spp_swp_spc_get1rdf`)
 
 - The result is a dataclass, or `None` where IDL returns -1.
-  IDL catches every error with `CATCH`; here, only `IndexError`, `ValueError`, and `numpy.linalg.LinAlgError` give `None`.
+  IDL catches every error with `CATCH`; here, only `IndexError` and `ValueError` give `None`.
 - The plots, `vdf0`, `vdf1`, `nofit`, `rezero`, `hold`, and `step` are not ported, and neither is estimator 0.5 (a second, separated peak), whose results IDL does not use.
-- `numpy.linalg.inv` raises an error for an exactly singular matrix, where IDL's `INVERT` returns a result.
-  This did not happen in an unperturbed run for 2026-08-03.
+- If the curvature matrix of a fit is exactly singular, the step is rejected and the fit fails, since `fitcurve` takes its inverse as NaN.
+  IDL's `INVERT` returns a result that is not valid.
+  Whether this happens depends on rounding, and so on the version of NumPy.
 
 Behaviors of IDL that are reproduced:
 

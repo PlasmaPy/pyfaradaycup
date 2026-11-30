@@ -751,8 +751,8 @@ def spp_swp_spc_get1rdf(  # ruff:ignore[PLR0913]
     files.
 
     IDL catches every error with ``CATCH`` and returns -1. Here, only an
-    `IndexError`, a `ValueError`, such as from too few points to fit, or a
-    `numpy.linalg.LinAlgError` gives `None`.
+    `IndexError` or a `ValueError`, such as from too few points to fit,
+    gives `None`.
 
     The second population estimate that IDL makes before the fits
     (estimator 0.5) is not used by anything, so it is not ported, and
@@ -787,6 +787,6 @@ def spp_swp_spc_get1rdf(  # ruff:ignore[PLR0913]
                 angle_table=angle_table,
                 effective_area_table=effective_area_table,
             )
-    except (IndexError, ValueError, np.linalg.LinAlgError) as error:
+    except (IndexError, ValueError) as error:
         logger.debug("The spectrum could not be analyzed: %s", error)
         return None

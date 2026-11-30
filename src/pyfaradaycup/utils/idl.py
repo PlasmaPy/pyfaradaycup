@@ -555,6 +555,14 @@ def interpolate(
     )
 
 
+def _invert(array: np.ndarray) -> np.ndarray:
+    """Invert a matrix, or return NaNs if it is exactly singular."""
+    try:
+        return np.linalg.inv(array)
+    except np.linalg.LinAlgError:
+        return np.full_like(array, np.nan)
+
+
 @dataclasses.dataclass(frozen=True)
 class FitCurveResult:
     """The results of `fitcurve`, which IDL's ``CURVEFIT`` returns in its arguments."""
@@ -673,7 +681,7 @@ class _CurveFit:
         for lambda_count in itertools.count(1):
             array = alpha / c
             np.fill_diagonal(array, np.diag(array) * (1.0 + flambda))
-            array = 1.0 / array if array.size == 1 else np.linalg.inv(array)
+            array = 1.0 / array if array.size == 1 else _invert(array)
             b = a.copy()
             b[self.iparam] = a[self.iparam] + (array / c) @ beta
             yfit = self.evaluate(b)
@@ -758,9 +766,6 @@ def fitcurve(  # ruff:ignore[PLR0913]
         If no parameter is fitted, if there are not more values than
         fitted parameters, or if ``function`` returns arrays of the wrong
         size.
-    numpy.linalg.LinAlgError
-        If the curvature matrix is singular. IDL's ``INVERT`` prints a
-        message and returns a result instead.
 
     See Also
     --------
@@ -784,6 +789,11 @@ def fitcurve(  # ruff:ignore[PLR0913]
     - When chi-squared is not finite, or still not lower after 31 tries
       of the damping, the step is rejected, the parameters of the
       previous iteration are kept, and the status is 1.
+    - A curvature matrix that is exactly singular does not stop the fit.
+      IDL's ``INVERT`` then returns a result that is not valid, which NV5
+      does not describe. Here it is NaN, so the step is rejected and the
+      status is 1. Whether a nearly singular matrix is found to be exactly
+      singular depends on rounding.
     - When chi-squared is below ``sum(abs(y)) / 1e7`` before a step, the
       fit stops without changing the parameters, and ``iter`` is one less
       than the iteration it stopped in, so 0 if the initial parameters
