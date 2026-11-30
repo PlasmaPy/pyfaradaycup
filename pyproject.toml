@@ -22,10 +22,10 @@ classifiers = [
 ]
 dependencies = [
   "click>=8.1",
-  "numpy>=2.1",
+  "numpy>=2.2",
   "python-dateutil>=2.9",
-  "rich>=13",
-  "scipy>=1.14.1",
+  "rich>=13.9",
+  "scipy>=1.15",
   "spacepy>=0.7",
   "spiceypy>=6",
 ]
@@ -45,35 +45,35 @@ dev = [
   { include-group = "zizmor" },
 ]
 test = [
-  "cdflib",
-  "pytest>=9",
-  "pytest-check>=2.9.1",
-  "pytest-cov",
-  "pytest-filter-subpackage",
-  "xarray>=2024.6",
+  "cdflib>=1.3",
+  "pytest>=9.2",
+  "pytest-check>=3.1",
+  "pytest-cov>=7.1",
+  "pytest-filter-subpackage>=0.2",
+  "xarray>=2026.9",
 ]
 docs = [
-  "pydata-sphinx-theme",
-  "sphinx",
-  "sphinx-click",
-  "sphinx-copybutton",
-  "sphinx-notfound-page",
+  "pydata-sphinx-theme>=0.24",
+  "sphinx>=9.2",
+  "sphinx-click>=6.2",
+  "sphinx-copybutton>=0.5.2",
+  "sphinx-notfound-page>=1.1",
 ]
 dagster = [
-  "dagster>=1.12.1",
+  "dagster>=1.13.31",
 ]
 lint = [
-  "pre-commit",
+  "pre-commit>=4.7",
 ]
 nox = [
-  "nox",
-  "nox-uv",
+  "nox>=2026.10.20",
+  "nox-uv>=0.8.2",
 ]
 typecheck = [
-  "ty",
+  "ty>=0.0.115",
 ]
 zizmor = [
-  "zizmor",
+  "zizmor>=1.33",
 ]
 
 [tool.ruff]
