@@ -272,6 +272,14 @@ The times, ephemeris, labels, flag names, attributes (except `Generation_date` a
 The velocities from the moments are the same for all but one spectrum, whose Mach number is near that of a slice of the angle table.
 The other variables agree as described for `spp_swp_spc_get1rdf`.
 
+The whole file is not the same, since nearly every spectrum has a value from a fit that differs in the last digits (Linux, NumPy 2.5.4):
+
+- 42 of the 82 variables are identical, including 12 of the 52 that vary with time, and 86% of the values of the latter (not counting `Epoch`, and counting fill values).
+- Of the 1574 spectra that are analyzed, 5 have every variable identical, 1064 have every variable within 1e-5, 1401 within 1e-4, and 1479 within 1e-3.
+
+The comparison in the tests therefore has tolerances, and passing it does not mean that the files are the same.
+Most variables need 85% of their values to agree to 1e-4, and up to 8 spectra can have different flags, or a variable that is fill in only one of the files.
+
 ### Speed (`spp_swp_spc_ev2kms`)
 
 `spp_swp_spc_write_l3_spci_cdf` calls this in IDL but does not use the speeds, so the port of it does not call it.
