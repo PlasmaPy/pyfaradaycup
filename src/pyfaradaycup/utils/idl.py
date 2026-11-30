@@ -472,8 +472,8 @@ def _interpolation_weights(
     each coordinate, after clamping the coordinates to ``[0, size - 1]``.
     """
     coordinate = np.clip(np.asarray(coordinate, dtype=dtype), 0, size - 1)
-    # NaN subscripts get index 0 here, and a NaN fraction, so the result is NaN
-    index = np.minimum(np.floor(np.nan_to_num(coordinate)).astype(np.intp), size - 2)
+    coordinate = np.nan_to_num(coordinate, nan=0.0)
+    index = np.minimum(np.floor(coordinate).astype(np.intp), size - 2)
     return index, coordinate - index.astype(dtype)
 
 
@@ -521,7 +521,9 @@ def interpolate(
 
     Notes
     -----
-    A NaN subscript gives NaN, which NV5 does not document for IDL.
+    A NaN subscript is taken as 0. NV5 does not document this for IDL, but
+    the densities of the L3i file made in production for 2026-08-03 show
+    it, for spectra without a flow angle.
 
     IDL's ``/GRID``, ``CUBIC``, and ``MISSING`` are not ported. The order
     in which IDL does the arithmetic is not documented, so results in

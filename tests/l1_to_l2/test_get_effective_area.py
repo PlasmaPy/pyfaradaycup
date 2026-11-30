@@ -85,18 +85,22 @@ def test_warm_scalar_machnum_and_units() -> None:
     np.testing.assert_allclose(degrees.dat, radians.dat, rtol=1e-5)
 
 
-def test_warm_nan_is_edge(table: dict[str, np.ndarray]) -> None:
+def test_warm_nan_is_first_row(table: dict[str, np.ndarray]) -> None:
     """
-    In the warm case, a NaN angle is taken as 90°, since IDL's ``<``
-    ignores a NaN operand, so the area is that at the edge of the table.
+    In the warm case, a NaN angle gives the area in the first row of the
+    table, as the L3i file made in production for 2026-08-03 shows.
     """
+    angles = np.full(2, np.nan, np.float32)
     area = spp_swp_spc_get_effective_area(
-        np.array([np.nan], np.float32),
-        np.zeros(1, np.float32),
-        machnum=5.0,
-        units="degrees",
+        angles, np.zeros(2, np.float32), machnum=np.array([5.0, 5.0]), units="degrees"
     )
-    assert area.dat[0] == table["ea"][-1, 5]
+    np.testing.assert_array_equal(area.dat, table["ea"][0, 5])
+    # as in IDL, a single Mach number is added to 0 times the NaN angle, so
+    # it is NaN too
+    area = spp_swp_spc_get_effective_area(
+        angles, np.zeros(2, np.float32), machnum=5.0, units="degrees"
+    )
+    np.testing.assert_array_equal(area.dat, table["ea"][0, 0])
 
 
 def test_cold_matches_warm_at_largest_machnum() -> None:
