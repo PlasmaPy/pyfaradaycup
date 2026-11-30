@@ -23,7 +23,7 @@ on:
     tags:
     - v*
   schedule:
-  - cron: 57 11 * * 1    # run shortly after uv.lock update
+  - cron: 57 11 * * 1    # run weekly
   workflow_dispatch:
 
 permissions: {}  # disable all GitHub permissions for the workflow

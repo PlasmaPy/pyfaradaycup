@@ -1,6 +1,5 @@
-# Dependabot opens pull requests to update the versions of GitHub
-# Actions used in workflows. Python dependencies are upgraded by the
-# .github/workflows/upgrade-uv-lock.yml workflow instead.
+# Dependabot opens pull requests to update the Python dependencies in
+# uv.lock and the versions of GitHub Actions used in workflows.
 #
 # Documentation: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 
@@ -11,6 +10,8 @@ updates:
   directory: /
   schedule:
     interval: weekly
+  cooldown:
+    default-days: 7
 - package-ecosystem: github-actions
   directory: /
   schedule:
