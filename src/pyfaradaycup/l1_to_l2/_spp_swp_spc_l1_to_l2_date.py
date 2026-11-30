@@ -123,14 +123,18 @@ def spp_swp_spc_l1_to_l2_date(
         # Housekeeping first, since the science step reads the L2
         # housekeeping files
         if not sci_only:
-            for hskfile in (f for f, apid in zip(datafiles, apids) if apid == HSK_APID):
+            for hskfile in (
+                f for f, apid in zip(datafiles, apids, strict=True) if apid == HSK_APID
+            ):
                 convert_one(
                     hskfile, l2dir / f"{date:%Y}" / f"{date:%m}", overwrite=True
                 )
 
         # Science: load each file, convert it into an I-V time series,
         # merge them, and divide them into spectra
-        science = [f for f, apid in zip(datafiles, apids) if apid in SCIENCE_APIDS]
+        science = [
+            f for f, apid in zip(datafiles, apids, strict=True) if apid in SCIENCE_APIDS
+        ]
         if science and not hsk_only:
             ivt = None
             for datafile in science:

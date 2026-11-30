@@ -131,7 +131,7 @@ def _parse_date(date: datetime.date | str) -> datetime.date:
     """
     if isinstance(date, datetime.datetime):
         if date.utcoffset() is not None:
-            date = date.astimezone(datetime.timezone.utc)
+            date = date.astimezone(datetime.UTC)
         return date.date()
     if isinstance(date, datetime.date):
         return date
@@ -227,7 +227,7 @@ def _l05_children(date: datetime.date, l05dir: pathlib.Path) -> list[pathlib.Pat
     )
     candidates = [
         path
-        for path, apid in zip(paths, spp_swp_spc_which_apid(paths))
+        for path, apid in zip(paths, spp_swp_spc_which_apid(paths), strict=True)
         if apid in SPC_L1_APIDS
     ]
     children = []
@@ -303,7 +303,8 @@ def spp_swp_spc_l05_to_l1_date(
         raise NoL05DataError(date, l05dir)
 
     files_for_apids = {
-        apid: [f for f, a in zip(l05files, apids) if a == apid] for apid in SPC_L1_APIDS
+        apid: [f for f, a in zip(l05files, apids, strict=True) if a == apid]
+        for apid in SPC_L1_APIDS
     }
     files_for_apids = {apid: files for apid, files in files_for_apids.items() if files}
 
@@ -395,6 +396,6 @@ def spp_swp_spc_l05_to_l1_dates(
             l1file_array += spp_swp_spc_l05_to_l1_date(
                 date, l05dir=l05dir, l1dir=l1dir, overwrite=overwrite
             )
-        except NoL05DataError as exc:  # ruff:ignore[PERF203]
+        except NoL05DataError as exc:
             logger.warning("%s; skipping this date", exc)
     return l1file_array

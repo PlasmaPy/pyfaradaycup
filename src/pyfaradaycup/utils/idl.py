@@ -32,16 +32,13 @@ import itertools
 # Callable is imported at run time so that Sphinx can evaluate the
 # annotations of fitcurve, and link their types
 from collections.abc import Callable  # ruff:ignore[TC003]
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from spacepy import pycdf
 
 if TYPE_CHECKING:
     import datetime
-
-_ScalarT = TypeVar("_ScalarT", bound=np.generic)
-"""The type of the elements of an array."""
 
 _JD_OF_CDF_EPOCH_ZERO = 1721059.5
 """
@@ -222,7 +219,7 @@ def label_region(data: np.ndarray) -> np.ndarray:
     return (np.cumsum(starts) * nonzero).astype(np.uint32)
 
 
-def median(array: np.ndarray[Any, np.dtype[_ScalarT]]) -> _ScalarT:
+def median[ScalarT: np.generic](array: np.ndarray[Any, np.dtype[ScalarT]]) -> ScalarT:
     """
     Return the median of an array, like IDL's ``median`` without ``/EVEN``.
 

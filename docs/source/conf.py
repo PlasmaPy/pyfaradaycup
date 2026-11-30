@@ -68,9 +68,8 @@ smartquotes_action = "qe"
 # is checked by nitpicky mode
 default_role = "py:obj"
 
-# Private type variables are in the signatures of public functions, but
-# are not documented
-nitpick_ignore = [("py:class", "pyfaradaycup.utils.idl._ScalarT")]
+# Type parameters are in the signatures of functions, but are not documented
+nitpick_ignore = [("py:class", "ScalarT")]
 
 templates_path = ["_templates"]
 exclude_patterns = []

@@ -41,7 +41,7 @@ def _log_file_path(logdir: pathlib.Path | None, date: datetime.date) -> pathlib.
     The name contains the date and the current UTC time, like
     ``l2_to_l3_20260803_20261124T142301Z.log``.
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     name = f"l2_to_l3_{date:%Y%m%d}_{now:%Y%m%dT%H%M%SZ}.log"
     return pathlib.Path("." if logdir is None else logdir) / name
 

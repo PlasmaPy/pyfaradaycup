@@ -72,7 +72,7 @@ def test_spp_swp_spc_which_apid(filenames: list[Any], expected: list[str]) -> No
     "value",
     [
         date,
-        datetime.datetime(2026, 8, 3, 12, tzinfo=datetime.timezone.utc),
+        datetime.datetime(2026, 8, 3, 12, tzinfo=datetime.UTC),
         datetime.datetime(2026, 8, 3, 23),  # ruff:ignore[DTZ001]
         datetime.datetime(
             2026, 8, 2, 21, tzinfo=datetime.timezone(datetime.timedelta(hours=-4))
@@ -498,7 +498,7 @@ def test_l1_records_are_in_idl_l1(apid: str, l1_from_cli: Path) -> None:
 def test_l1_api_matches_cli(tmp_path: Path, l1_from_cli: Path) -> None:
     """Test that calling the Python function gives the same files as the command line tool."""
     l1files = spp_swp_spc_l05_to_l1_date(date, l05dir=l05_dir, l1dir=tmp_path)
-    for apid, l1file in zip(SPC_L1_APIDS, l1files):
+    for apid, l1file in zip(SPC_L1_APIDS, l1files, strict=True):
         assert l1file == tmp_path / _l1_name(apid)
         expected = cdflib.xarray.cdf_to_xarray(str(l1_from_cli / _l1_name(apid)))
         actual = cdflib.xarray.cdf_to_xarray(str(l1file))
