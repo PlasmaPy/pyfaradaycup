@@ -8,6 +8,7 @@ The following files and directories came from `/psp/code/`.
 - `SC_HK.blk`
 - `SC_HK.qlf`
 - `sc_hk_def/`
+- `spice_kernels/` (only the text kernels)
 - `sweap_tlm.blk`
 
 The following files and directories came from `/psp/data/`.
@@ -17,7 +18,7 @@ The following files and directories came from `/psp/data/`.
 - `sc_hsk/`
 
 > [!NOTE]
-> Whitespace and permissions changes were made to several of the ASCII files.
+> Whitespace and permissions changes were made to several of the ASCII files, but not to those in `spice_kernels/`, whose contents are unchanged.
 
 ## Text descriptions of the skeleton CDF files
 

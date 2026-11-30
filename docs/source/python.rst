@@ -114,3 +114,35 @@ The names of the functions are the same as in the IDL code that they
 were ported from, and
 :func:`~pyfaradaycup.l05_to_l1.cdf_merge_to_daily` can merge any CDF
 files with a ``CDF_TIME_TT2000`` variable named ``Epoch``.
+
+Converting L2i files into L3i files from Python
+===============================================
+
+The :ref:`l2_to_l3 <cli>` command line tool calls
+:func:`~pyfaradaycup.l2_to_l3.spp_swp_spc_l2i_to_l3_date` for each date,
+which can also be called directly:
+
+.. code-block:: python
+
+   from pyfaradaycup.l2_to_l3 import spp_swp_spc_l2i_to_l3_date
+
+   l3files = spp_swp_spc_l2i_to_l3_date(
+       "2026-08-03",
+       l2dir="/path/to/L2",
+       l3dir="/path/to/L3",
+       moc_dir="/path/to/moc_data_products",
+       uvphithetalookup_file="/path/to/lookup_table.idl",
+       ew_timedep_correct=True,
+   )
+
+This writes a new version of the L3i file, and returns the paths of the
+L3i files. A date without an L2i file is skipped. The SPICE kernels and
+the flow angle lookup table are too large to be distributed with
+pyfaradaycup. Their locations can also be given with the
+``PYFARADAYCUP_MOC_DIR`` environment variable, which is the
+``moc_data_products`` directory, and the ``PYFARADAYCUP_CALIBRATION_DIR``
+environment variable, which is the directory that has the table.
+
+Unlike the command line tool, the function does not correct for the
+time-dependent crosstalk unless ``ew_timedep_correct`` is given, as in
+the IDL code.
