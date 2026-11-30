@@ -279,12 +279,6 @@ lint.pylint.max-positional-args = 6
 # agains is the name of the gains of sensor plate A in the IDL code
 ignore-words-list = "agains"
 
-# Temporarily ignore an error that ty reports with Python 3.13 but not with
-# Python 3.9, until the source code is updated for Python 3.13
-[[tool.ty.overrides]]
-include = [ "src/pyfaradaycup/l1_to_l2/_spp_swp_spc_apid35x_to_ivt.py" ]
-rules.unsupported-operator = "ignore"
-
 # Settings are in tool.pytest.ini_options rather than directly in
 # tool.pytest, which only pytest >= 9 reads, so that they also apply on
 # Python 3.9, where the newest pytest is 8.x.
