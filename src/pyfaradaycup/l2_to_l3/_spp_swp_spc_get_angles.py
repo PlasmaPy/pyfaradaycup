@@ -71,19 +71,6 @@ class Angles:
     """
 
 
-def _at(array: np.ndarray, i: int, j: int) -> np.floating:
-    """
-    Return ``array[i, j]``, raising `IndexError` for subscripts that are
-    out of range, as IDL does for scalar subscripts.
-
-    NumPy would instead take a subscript of -1 as the last element.
-    """
-    if not (0 <= i < array.shape[0] and 0 <= j < array.shape[1]):
-        msg = f"Subscripts [{i}, {j}] are out of range for an array of shape {array.shape}"
-        raise IndexError(msg)
-    return array[i, j]
-
-
 def _lookup(
     table: AngleTable,
     fov_mask: np.ndarray,
@@ -121,11 +108,11 @@ def _lookup(
         thetaguess = np.float32(np.nan)
 
     # first order correction from the local gradient
-    dtdu = (_at(table.theta, li, lj + 1) - _at(table.theta, li, lj - 1)) / (
-        _at(utable, li, lj + 1) - _at(utable, li, lj - 1)
+    dtdu = (table.theta[li, lj + 1] - table.theta[li, lj - 1]) / (
+        utable[li, lj + 1] - utable[li, lj - 1]
     )
-    dpdv = (_at(table.phi, li + 1, lj) - _at(table.phi, li - 1, lj)) / (
-        _at(vtable, li + 1, lj) - _at(vtable, li - 1, lj)
+    dpdv = (table.phi[li + 1, lj] - table.phi[li - 1, lj]) / (
+        vtable[li + 1, lj] - vtable[li - 1, lj]
     )
     dt = (thisu - utable[li, lj]) * dtdu
     dp = (thisv - vtable[li, lj]) * dpdv
@@ -183,10 +170,9 @@ def spp_swp_spc_get_angles(  # ruff:ignore[PLR0913]
     Raises
     ------
     IndexError
-        If the closest cell is on the edge of the table, so that its
-        gradient cannot be computed, where IDL stops with a subscript
-        error. This does not happen with the default table, whose ratios
-        are NaN beyond about 50°.
+        If the closest cell is on the upper edge of a dimension of the
+        table, so that its gradient cannot be computed, where IDL stops
+        with a subscript error.
 
     Notes
     -----
@@ -201,6 +187,12 @@ def spp_swp_spc_get_angles(  # ruff:ignore[PLR0913]
     - The off table flag compares the ratios with the range of the slice,
       skipping NaNs, as IDL's ``max`` and ``min`` do.
     - The angles are single precision.
+    - If the closest cell is on the lower edge of a dimension, the gradient
+      uses the last element, since a scalar subscript of -1 is the last
+      element in IDL 8 or later, as in NumPy.
+
+    The closest cell is never on an edge of the default table, whose ratios
+    are NaN beyond about 50°.
 
     If every residual is NaN, as for NaN ratios, the angles are NaN here.
     What IDL's ``min(..., /nan)`` returns for its subscript in that case is

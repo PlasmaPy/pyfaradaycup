@@ -124,8 +124,9 @@ The series agrees with the first Fourier amplitude of the collected current with
 ### Flow angles (`spp_swp_spc_get_angles`)
 
 - The table is an argument, read once with `spp_swp_spc_get_angle_table`, rather than a pointer or a file.
-- An `IndexError` is raised where IDL stops with a subscript error, when the closest cell is on the edge of the table, rather than taking a subscript of -1 as the last element, as NumPy would.
-  This does not happen with the default table, whose ratios are NaN beyond about 50°.
+- An `IndexError` is raised where IDL stops with a subscript error, when the closest cell is on the upper edge of the table.
+  On the lower edge, a subscript of -1 is the last element in both NumPy and IDL 8 or later.
+  Neither happens with the default table, whose ratios are NaN beyond about 50°.
 - If every residual is NaN, as for NaN ratios, the angles are NaN; what IDL returns then is not documented.
 - The cold linear approximation, currents instead of ratios, and the time-dependent crosstalk correction with `epoch` are not ported, since the L2 to L3 step does not use them.
 
