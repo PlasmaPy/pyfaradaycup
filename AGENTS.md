@@ -40,23 +40,20 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
 
 - Use [uv](https://docs.astral.sh/uv/) to manage environments.
 - Use [nox](https://nox.thea.codes/) sessions defined in `noxfile.py`:
-  - `nox -s tests-3.9`: run tests against Python 3.9
+  - `nox -s tests-3.13`: run tests against Python 3.13
   - `nox -s tests-3.14`: run tests against Python 3.14
   - `nox -s typecheck`: run static type checking
   - `nox -s docs`: build the documentation
   - `nox -s dagster_with_coverage`: run all tests, including Dagster
     tests, with code coverage (the `tests` sessions skip Dagster tests)
   - `nox -s zizmor`: find security issues in GitHub workflows
-- Run both `nox -s tests-3.9` and `nox -s tests-3.14` when changing Python functionality.
+- Run both `nox -s tests-3.13` and `nox -s tests-3.14` when changing Python functionality.
 - Lint files with `uvx prek --quiet`.
 
 ## Python compatibility
 
-- Python 3.9 is supported, so do not use syntax or standard library
-  features introduced after Python 3.9. Use
-  `from __future__ import annotations` for newer annotation syntax.
-- Python 3.9 and 3.10 use NumPy < 1.22, so do not rely on NumPy
-  features introduced in 1.22 or later.
+- Python 3.13 is supported, so do not use syntax or standard library
+  features introduced after Python 3.13.
 
 ## Testing
 
