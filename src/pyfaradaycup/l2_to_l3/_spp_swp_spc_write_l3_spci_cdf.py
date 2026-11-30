@@ -16,10 +16,15 @@ import numpy as np
 from spacepy import pycdf
 
 from pyfaradaycup._paths import data_dir
+from pyfaradaycup.l1_to_l2._calibration import _calfile
 from pyfaradaycup.l1_to_l2._spp_swp_spc_crosstalk_correction_factor import (
+    CROSSTALK_HISTORY,
     spp_swp_spc_crosstalk_correction_factor,
 )
-from pyfaradaycup.l1_to_l2._spp_swp_spc_get_effective_area import _idl_function
+from pyfaradaycup.l1_to_l2._spp_swp_spc_get_effective_area import (
+    EFFECTIVE_AREA_TABLE,
+    _idl_function,
+)
 from pyfaradaycup.l1_to_l2._spp_swp_spc_moments import DTOR
 from pyfaradaycup.l2_to_l3._spp_swp_spc_get1rdf import spp_swp_spc_get1rdf
 from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import (
@@ -59,6 +64,43 @@ FULL_SCAN_MODES = (1, 5)
 
 FULL_SCAN_FLAG = 16
 """The subscript of the data quality flag for full scans."""
+
+
+L2_CALIBRATIONS = ("sensorgainoffsets", "sensorgains", "sensorcrosstalk", "mvind2volt")
+"""
+The kinds of calibration files that the L1 to L2 step uses by default.
+
+The thermal correction of the window widths is a formula, rather than the
+``dVthermalcorrection`` file.
+"""
+
+_CALIBRATION_PREFIX = re.compile(r"^spp_swp_(?:spc_)?calfiles_spc_")
+
+
+def _calibration_name(file: str | os.PathLike[str]) -> str:
+    """
+    Return the name of a calibration file in the style of ``Calibrations_used``.
+
+    This is like ``psp_swp_spc_calfiles_effectiveAreaTable_v0`` for
+    ``spp_swp_calfiles_spc_effectiveAreaTable_v0.idl``. Other names are kept.
+    """
+    return _CALIBRATION_PREFIX.sub("psp_swp_spc_calfiles_", pathlib.Path(file).stem)
+
+
+def _calibrations_used(
+    files: list[str | os.PathLike[str]], spks: tuple[str, ...]
+) -> list[str]:
+    """
+    Return the entries of the ``Calibrations_used`` global attribute.
+
+    These are the calibration files that L1 to L2 uses by default, since the
+    L2i file does not say which were used, then ``files``, which L3 used, and
+    then the names of the ephemerides.
+    """
+    l2files = [
+        _calfile(None, f"spp_swp_calfiles_spc_{kind}_*.txt") for kind in L2_CALIBRATIONS
+    ]
+    return [*(_calibration_name(file) for file in (*l2files, *files)), *spks]
 
 
 def crosspn(x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
@@ -366,7 +408,10 @@ def _put_result(record: _Record, result: Rdf, *, full_scan: bool) -> None:
 
 
 def _write(
-    savefile: pathlib.Path, skeletonfile: pathlib.Path, buffer: dict[str, np.ndarray]
+    savefile: pathlib.Path,
+    skeletonfile: pathlib.Path,
+    buffer: dict[str, np.ndarray],
+    calibrations: list[str],
 ) -> None:
     """Write the L3i file at a temporary path, and then rename it."""
     savefile.parent.mkdir(parents=True, exist_ok=True)
@@ -374,7 +419,12 @@ def _write(
     try:
         with ignore_chararray_deprecation():
             _read_master_cdf(skeletonfile, tmp_file)
-            _write_data_to_cdf(tmp_file, buffer, logical_file_id=savefile.stem)
+            _write_data_to_cdf(
+                tmp_file,
+                buffer,
+                logical_file_id=savefile.stem,
+                global_attributes={"Calibrations_used": calibrations},
+            )
         tmp_file.replace(savefile)
     except BaseException:
         tmp_file.unlink(missing_ok=True)
@@ -462,6 +512,11 @@ def spp_swp_spc_write_l3_spci_cdf(  # ruff:ignore[PLR0913]
     that are NaN or infinite, are fill values, and ``array32_index`` and
     ``general_flag`` are always fill values.
 
+    The ``Calibrations_used`` global attribute lists the calibration files
+    and ephemerides that were used, rather than the list of the skeleton,
+    which is out of date. The L2i file does not say which calibration files
+    it was made with, so the defaults of the L1 to L2 step are listed.
+
     The file is written at a temporary path and then renamed.
     """
     epoch = np.asarray(dat["epoch"].dat, dtype=np.int64)
@@ -526,7 +581,15 @@ def spp_swp_spc_write_l3_spci_cdf(  # ruff:ignore[PLR0913]
         if np.issubdtype(values.dtype, np.floating):
             values[~np.isfinite(values)] = skeleton.fillvals[name]
     buffer = {**l3data, "DQF_flagnames": np.array(spp_swp_spc_l3i_flagnames())}
-    _write(savefile, skeletonfile, buffer)
+    calibrations: list[str | os.PathLike[str]] = [
+        angle_table.file,
+        effective_area_table_file or EFFECTIVE_AREA_TABLE,
+    ]
+    if ew_timedep_correct or ns_timedep_correct:
+        calibrations.append(coupling_history_file or CROSSTALK_HISTORY)
+    _write(
+        savefile, skeletonfile, buffer, _calibrations_used(calibrations, ephemeris.spks)
+    )
     logger.info(
         "Wrote %d spectra to %s, of which %d were analyzed",
         epoch.size,

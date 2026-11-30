@@ -249,6 +249,10 @@ The velocities in RTN from its velocities in the spacecraft frame, `C.T @ v + vs
 
 - The tags of the `control` structure are arguments, and so are the directories.
 - `saltandpepper_filter`, the `version`, `show`, and `step` keywords, and `areafile`, which IDL does not use, are not ported.
+- The `Calibrations_used` global attribute lists the files that were used, where IDL keeps the list of the skeleton.
+  These are the calibration files that L1 to L2 uses by default (the L2i file does not say which were used), the angle and effective area tables, the crosstalk history if a correction with it is made, and the ephemerides (SPKs).
+  The names are in the style of the skeleton, such as `psp_swp_spc_calfiles_effectiveAreaTable_v0`.
+  The ephemerides are not known, and so not listed, if they are from a cache file from IDL.
 - The output directories are made with their parents.
 - The file is written at a temporary path and then renamed, so that a file that exists is complete.
 - A date without an L2i file is skipped with a warning.
@@ -264,7 +268,7 @@ Behaviors of IDL that are reproduced:
 - The date is that of the median time, whose Julian days are subscripted with the subscripts of the valid times twice.
 
 The L3i file for 2026-08-03 is compared with the one made in production.
-The times, ephemeris, labels, flag names, attributes, and thermal speeds from the moments (with their uncertainties) are the same.
+The times, ephemeris, labels, flag names, attributes (except `Generation_date` and `Calibrations_used`), and thermal speeds from the moments (with their uncertainties) are the same.
 The velocities from the moments are the same for all but one spectrum, whose Mach number is near that of a slice of the angle table.
 The other variables agree as described for `spp_swp_spc_get1rdf`.
 
@@ -286,17 +290,31 @@ These were found by reading the IDL code and porting it, and are described in mo
 Unless a difference is listed above, they are reproduced.
 
 - `spp_swp_spc_l2i_to_l3_date` calls `create_struc`, which does not exist (`create_struct` is meant), when it is given both `control` and other keywords.
+
 - `spp_swp_spc_crosstalk_correction_factor` uses `cb` twice and not `db` in the north–south factor, which the L3 step applies only with `ns_timedep_correct` (#160).
+
 - In `spp_swp_spc_get1rdf`, `dtheta` uses `kp` instead of `kt`, and `sigma_theta` uses `dphi` instead of `dtheta`.
+
 - In `spp_swp_spc_write_l3_spci_cdf`, `vp_moment_RTN_deltalow` is computed from `deltahigh`.
   `vp_moment_SC_deltahigh` is from the lowest speed and `deltalow` from the highest, unlike those of the density and thermal speed, but this is right for the Z component, which is minus the speed.
+
 - The densities from the moments are normalized with an area of 137.260 mm², and those from the fits with 131.78035 mm², and the fits are corrected with the ratio to the 131.783 mm² of the analytic approximation of `spp_swp_spc_get_effective_area`, whose comment says that 137.260 mm² is the revised area.
+
 - `spp_swp_spc_get_l3ephempars` reuses a cache file when the sum of the differences of the times is 0, rather than when every time is the same.
+
 - The time is converted for SPICE with `et = 1e-9 * TT2000`, which treats TT as TDB (an error of up to about 1.7 ms).
+
 - In `get_lte_kernels`, the predicted ephemeris is the last in order of file name, and so the one with the latest end date and not necessarily the latest version.
+
 - In `get_lte_kernels`, the swap for reversed limits sets `jdmax = jdmin`.
+
 - The output directories are made with `mkdir`, without `-p`.
+
 - In the analytic approximation of `spp_swp_spc_get_effective_area`, `ac = 24.35 * rad` is overwritten with `ac = 24.35`, so the first term of the approximation never applies for angles in radians.
+
+- The `Calibrations_used` global attribute of the skeleton, and so of the files made in production, is out of date.
+  It lists `sensorgainoffsets_20190618_v02`, `uvphithetalookup_20200417`, and `effectiveAreaTable_v1`, while `sensorgainoffsets_20211124_v00`, `uvphithetalookup_20190819`, and `effectiveAreaTable_v0` were used for 2026-08-03.
+  It also lists `dVthermalcorrection_20181217_v00`, which is not used, and not the sensor gains or the crosstalk history.
 
 ## To do
 
@@ -304,8 +322,6 @@ Items marked with ⚠️ would change the numerical results, so the L3i files wo
 
 - [ ] Compare with an ephemeris cache file made by IDL, such as `spp_swp_spc_l3ephem_20260803.idl`, to check how the dimensions of `cmat_full` are read from it.
 - [ ] Find out what IDL gives for `cmat_full` when there is no attitude for a time, where the port gives NaN.
-- [ ] Correct the `Calibrations_used` global attribute of the skeleton, which lists `uvphithetalookup_20200417` and `effectiveAreaTable_v1`.
-  The production file for 2026-08-03 was made with `uvphithetalookup_20190819` and `effectiveAreaTable_v0`, the defaults in IDL. ⚠️
 - [ ] Use `astropy.constants` instead of the hard-coded constants, such as `13842`, `9.58e7`, `1.04396848e-8`, `15.348852`, and those of `spp_swp_spc_ev2kms` and `spp_swp_spc_pmax_response`. ⚠️
 - [ ] Decide whether to change or flag the fits that depend on rounding, such as those of peaks in a single window, whose thermal speed is not constrained, and some of which have a general flag of 0. ⚠️
 - [ ] Decide which of the possible bugs to fix. ⚠️
