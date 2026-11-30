@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 
 from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import (
@@ -13,6 +15,9 @@ from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import (
     AngleTable,
     spp_swp_spc_get_angle_table,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 repo_root = Path(__file__).parent.parent.parent
 spc_dir = repo_root / "_psp" / "data" / "sci" / "sweap" / "spc"
@@ -66,3 +71,51 @@ def l2i_file() -> Path:
 def l3i_file() -> Path:
     """Return the L3i file made in production for 2026-08-03."""
     return L3I_FILE
+
+
+SLOPE = np.float32(0.03125)
+"""The change in the ratios per degree at the largest Mach number, a power of 2."""
+
+SYNTHETIC_MACHNUMS = np.array([5.0, 10.0, 20.0], dtype=np.float32)
+
+
+def _synthetic_table(
+    *, max_phi: float = 5.0, max_theta: float = 6.0, nan_border: bool = True
+) -> AngleTable:
+    """
+    Return a table with ``u`` proportional to ``theta`` and ``v`` to ``phi``.
+
+    The ratios are ``SLOPE * angle / (m + 1)`` in slice ``m``, at a
+    resolution of 0.25°. As in the actual table, the ratios at the edges
+    are NaN, unless ``nan_border`` is false.
+    """
+    phi_1d = np.arange(-max_phi, max_phi + 0.25, 0.25, dtype=np.float32)
+    theta_1d = np.arange(-max_theta, max_theta + 0.25, 0.25, dtype=np.float32)
+    phi, theta = np.meshgrid(phi_1d, theta_1d, indexing="ij")
+    scale = SLOPE / np.arange(1, SYNTHETIC_MACHNUMS.size + 1, dtype=np.float32)
+    u = theta[:, :, np.newaxis] * scale
+    v = phi[:, :, np.newaxis] * scale
+    if nan_border:
+        for ratio in (u, v):
+            ratio[[0, -1], :] = np.nan
+            ratio[:, [0, -1]] = np.nan
+    return AngleTable(
+        u=u,
+        v=v,
+        phi=phi,
+        theta=theta,
+        machnum=SYNTHETIC_MACHNUMS,
+        file=Path("synthetic.idl"),
+    )
+
+
+@pytest.fixture(scope="session")
+def make_angle_table() -> Callable[..., AngleTable]:
+    """Return a function that makes a small synthetic flow angle lookup table."""
+    return _synthetic_table
+
+
+@pytest.fixture(scope="session")
+def synthetic_table() -> AngleTable:
+    """Return a small table whose ratios are proportional to the angles."""
+    return _synthetic_table()

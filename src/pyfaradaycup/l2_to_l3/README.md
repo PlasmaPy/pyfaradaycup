@@ -8,7 +8,7 @@ That reads the L2i file with `spp_swp_spc_load_l2`, and `spp_swp_spc_write_l3_sp
 The L3 step is commented out of `scripts/spp_swp_spc_soc_L0L2_processing_idlscript`; the release session scripts (`scripts/psp_swp_spc_vv_rel2*_session_script*`) run it by hand with `ew_timedep_correct=1`.
 
 The port is in progress.
-So far, it reads the L2i file, the names of the data quality flags, and the flow angle lookup table, finds the flux function and its moments, models the response to a Maxwellian, and looks up flow angles and effective areas.
+So far, it reads the L2i file, the names of the data quality flags, and the flow angle lookup table, and analyzes one spectrum at a time.
 
 The code is a port of IDL code, and keeps the names of the IDL routines where possible.
 Routines that the L1 to L2 step also uses, such as `spp_swp_spc_get_effective_area` and `spp_swp_spc_crosstalk_correction_factor`, are ported in `pyfaradaycup.l1_to_l2` and imported from there.
@@ -22,6 +22,7 @@ Routines that the L1 to L2 step also uses, such as `spp_swp_spc_get_effective_ar
 | `_spp_swp_spc_zmoments.py`: `spp_swp_spc_zmoments`, `ZMoments`, `sign`                                                                        | `spp_swp_spc_zmoments.pro`, and `SIGN` from CDAWlib (`idllib/CDAWlib/sign.pro`)                 |
 | `_spp_swp_spc_pmax_response.py`: `spp_swp_spc_pmax_response`, `PmaxResponse`, `spc_fluxfunction`, `spp_swp_spc_pmax_response_normal_curvefit` | the routines of the same names in `spp_swp_spc_pmax_response.pro`                               |
 | `_spp_swp_spc_get_angles.py`: `spp_swp_spc_get_angles`, `Angles`                                                                              | the table lookup of `spp_swp_spc_get_angles.pro`                                                |
+| `_spp_swp_spc_get1rdf.py`: `spp_swp_spc_get1rdf`, `Rdf`, `MomentEstimate`                                                                     | `spp_swp_spc_get1rdf.pro`, and the structures it returns                                        |
 | `pyfaradaycup.l1_to_l2._spp_swp_spc_get_effective_area`: `spp_swp_spc_get_effective_area`                                                     | `spp_swp_spc_get_effective_area.pro`, now with the warm plasma and analytic approximation cases |
 | `pyfaradaycup.l1_to_l2._spp_swp_spc_ev2kms`: `spp_swp_spc_ev2kms`                                                                             | `spp_swp_spc_ev2kms.pro`                                                                        |
 | `pyfaradaycup.utils.idl`: `fitcurve`, `trisol`, `interpolate`                                                                                 | IDL's `CURVEFIT` (`idllib/curvefit.pro`), `TRISOL`, and `INTERPOLATE`                           |
@@ -33,7 +34,6 @@ These routines remain to be ported:
 | `spp_swp_spc_process_l3i_multithread.pro`    | runs `spp_swp_spc_l2i_to_l3_date` for each date, in parallel              |
 | `spp_swp_spc_l2i_to_l3_date.pro`             | makes the L3i file for each date                                          |
 | `spp_swp_spc_write_l3_spci_cdf.pro`          | analyzes every spectrum of a day and writes the L3i file (also `crosspn`) |
-| `spp_swp_spc_get1rdf.pro`                    | moments, fits, flow angles, and flags of one spectrum                     |
 | `spp_swp_spc_get_l3ephempars.pro`            | spacecraft ephemeris, with a cache file                                   |
 | `spp_swp_spc_load_ephemeris_standardset.pro` | SPICE lookups (also `get_lte_kernels`)                                    |
 
@@ -147,8 +147,41 @@ Behaviors of IDL that are reproduced:
 
 - The analytic approximation uses `ac = 24.35`, since IDL overwrites `ac = 24.35 * rad`, so for angles in radians the area is `A0 * (1 - 1.17 * alpha)`, and the 45° limit is 45 radians.
   `spp_swp_spc_get1rdf` only uses it at normal incidence, where it is `A0` = 131.783 mm².
-- In the warm plasma case, the subscript of the Mach number is limited to the largest Mach number (100) rather than to the last subscript, and a NaN angle is taken as 90° and a NaN Mach number as the largest one, since IDL's `<` ignores a NaN operand.
+- In the warm plasma case, the subscript of the Mach number is limited to the largest Mach number (100) rather than to the last subscript, and a NaN angle gives the area in the first row of the table, rather than NaN.
+  The densities of the production L3i file show this, for the spectra without a flow angle.
+  It implies that NaN stays NaN in `alpha_targ/!dtor < 90.`, unlike in other uses of `<` and `>`, and that `INTERPOLATE` takes a NaN subscript as 0.
+  That a NaN Mach number does the same is an assumption.
 - The arithmetic has the precision of the angles, with correctly rounded single precision `tan`, `sqrt`, and `atan`.
+
+### Analysis of a spectrum (`spp_swp_spc_get1rdf`)
+
+- The result is a dataclass, or `None` where IDL returns -1.
+  IDL catches every error with `CATCH`; here, only `IndexError`, `ValueError`, and `numpy.linalg.LinAlgError` give `None`.
+- The plots, `vdf0`, `vdf1`, `nofit`, `rezero`, `hold`, and `step` are not ported, and neither is estimator 0.5 (a second, separated peak), whose results IDL does not use.
+- `numpy.linalg.inv` raises an error for an exactly singular matrix, where IDL's `INVERT` returns a result.
+  This did not happen in an unperturbed run for 2026-08-03.
+
+Behaviors of IDL that are reproduced:
+
+- The uncertainty of `theta` is made from that of `phi` (see the possible bugs).
+- The moments use an area of 137.260 mm², and the fits 131.78035 mm².
+- The density of the alpha particles is not corrected for the effective area, and the peak current that its flags use is that of the first guess.
+- The uncertainty of the total density includes that of a second population that was rejected.
+- NaN angles are left out of the weighted averages, but their weights are not, so a spectrum without a flow angle has angles of 0.
+- Arrays of subscripts are clipped, and a subscript of -1 is the last element.
+- The uncertainties of the estimates are single precision.
+
+Compared with the L3i file made in production for 2026-08-03, with `ew_timedep_correct`, the 20190819 angle table, and version 0 of the effective area table:
+
+- The same 53 of the 1627 spectra are not analyzed, and the thermal speeds and speeds from the moments of the other 1574 are the same to the last bit.
+- The results of the fits are the same to 1e-5 for every spectrum whose own result changes by less than 1e-5 when the first guess changes by a few parts in 10⁹ (1340 to 1512 of the 1574 spectra, depending on the variable).
+  The median difference is about 1e-7.
+- The other spectra depend on rounding.
+  About 40 have a density, thermal speed, or speed that differs by more than 1e-4, and some of them differ greatly.
+  In many, the peak is in a single window, so that the curvature matrix is singular; in others, the fit does not converge, or stops when chi-squared decreases by just under or over 1e-3.
+  The flags that differ, in 5 spectra, also change with the first guess.
+
+The other choices do not match: without `ew_timedep_correct`, no east–west velocity component agrees to 1e-4, with the 20200417 table, only one spectrum's density and east–west component do, and with version 1 of the effective areas, no density does.
 
 ### Speed (`spp_swp_spc_ev2kms`)
 
@@ -182,8 +215,8 @@ Items marked with ⚠️ would change the numerical results, so the L3i files wo
 
 - [ ] Port the remaining routines (see the table above), and the `l2_to_l3` command line tool.
 - [ ] Find the SPICE kernels for 2026-08-03 (`de430.bsp`, `psp_dyn_2018_135_100.tf`, an SPK for the spacecraft that covers 2026-08, and the attitude kernels for 2026-08-02 to 2026-08-04), or the ephemeris cache file `spp_swp_spc_l3ephem_20260803.idl`, to test the ephemeris and RTN velocities.
-- [ ] Check which flow angle lookup table and effective area table were used in production.
-  The `Calibrations_used` global attribute of the skeleton lists `uvphithetalookup_20200417` and `effectiveAreaTable_v1`, while IDL uses `uvphithetalookup_20190819` and `effectiveAreaTable_v0` by default.
+- [ ] Correct the `Calibrations_used` global attribute of the skeleton, which lists `uvphithetalookup_20200417` and `effectiveAreaTable_v1`.
+  The production file for 2026-08-03 was made with `uvphithetalookup_20190819` and `effectiveAreaTable_v0`, the defaults in IDL. ⚠️
 - [ ] Use `astropy.constants` instead of the hard-coded constants, such as `13842`, `9.58e7`, `1.04396848e-8`, `15.348852`, and those of `spp_swp_spc_ev2kms` and `spp_swp_spc_pmax_response`. ⚠️
 - [ ] Decide whether to process dates in parallel, as IDL does.
 - [ ] Decide whether to port `spp_swp_spc_saltandpepper_filter`, which is only used with the `saltandpepper_filter` tag of `control`.
