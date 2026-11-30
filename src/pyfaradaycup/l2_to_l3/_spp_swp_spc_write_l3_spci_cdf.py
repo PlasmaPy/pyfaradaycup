@@ -200,7 +200,7 @@ def _windows(
     time = dat["measurement_time"]
     for i in range(mvlo.shape[0]):
         ok = (mvlo[i] != fillval) & (mvhi[i] != fillval)
-        for plate, current in zip("abcd", currents):
+        for plate, current in zip("abcd", currents, strict=True):
             ok &= current[i] != dat[f"{plate}_current"].fillval
         ok &= (mvlo[i] > min_volt) & (mvhi[i] < max_volt)
         ok &= time.dat[i] != time.fillval

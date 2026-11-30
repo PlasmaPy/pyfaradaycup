@@ -13,6 +13,7 @@ __all__ = [
 
 import collections
 import datetime
+import itertools
 import logging
 import pathlib
 import re
@@ -414,7 +415,7 @@ def _read_file_sc(  # ruff:ignore[C901, PLR0912, PLR0915]
             parts = pathlib.Path(path).parts
             year, doy = next(
                 (year, doy)
-                for year, doy in zip(parts, parts[1:-1])
+                for year, doy in itertools.pairwise(parts[:-1])
                 if re.fullmatch("20[1-5][0-9]", year)
                 and re.fullmatch("[0-9][0-9][0-9]", doy)
             )

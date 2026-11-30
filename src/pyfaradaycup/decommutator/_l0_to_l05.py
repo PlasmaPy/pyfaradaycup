@@ -54,7 +54,8 @@ import pathlib
 import platform
 import socket
 import time
-from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import spiceypy
@@ -68,8 +69,6 @@ if TYPE_CHECKING:
     import os
 
 logger = logging.getLogger(__name__)
-
-_F = TypeVar("_F", bound=Callable[..., Any])
 
 # Packages whose versions are recorded for provenance
 _PROVENANCE_PACKAGES = ("pyfaradaycup", "numpy", "spacepy", "spiceypy")
@@ -235,7 +234,7 @@ def _loaded_kernels() -> collections.Counter[str]:
     )
 
 
-def _unload_kernels_afterward(func: _F) -> _F:
+def _unload_kernels_afterward[F: Callable[..., Any]](func: F) -> F:
     """
     Unload the SPICE kernels that ``func`` loads, after it returns or raises.
 
@@ -256,7 +255,7 @@ def _unload_kernels_afterward(func: _F) -> _F:
                 for _ in range(count):
                     spiceypy.unload(kernel)
 
-    return cast("_F", wrapper)
+    return cast("F", wrapper)
 
 
 @_unload_kernels_afterward
@@ -648,7 +647,7 @@ def _software_versions() -> dict[str, str]:
     for package in _PROVENANCE_PACKAGES:
         try:
             versions[package] = importlib.metadata.version(package)
-        except importlib.metadata.PackageNotFoundError:  # ruff:ignore[PERF203]
+        except importlib.metadata.PackageNotFoundError:
             versions[package] = "unknown"
     return versions
 
@@ -773,7 +772,7 @@ def _cdf35e_35f(cdf: pycdf.CDF, dat: dict[str, list]) -> None:  # ruff:ignore[C9
     for key in keys:
         try:
             cdf[key] = dat[key]  # create variable and insert data
-        except KeyError:  # ruff:ignore[PERF203]
+        except KeyError:
             if key not in dat.keys():  # ruff:ignore[SIM118]
                 cdf[key] = np.ones(len(dat["Epoch"])) * cdf[key].attrs["FILLVAL"]
         except (pycdf.CDFError, TypeError, ValueError) as exc:
@@ -946,7 +945,7 @@ def _cdf351_353_354(  # ruff:ignore[C901, PLR0912, PLR0915, RET503]
         for key in dat.keys():  # ruff:ignore[SIM118]
             try:
                 dat_exp[key].extend(dat[key][i])
-            except TypeError:  # ruff:ignore[PERF203]
+            except TypeError:
                 expanded = np.ones(nmeas) * dat[key][i]
                 dat_exp[key].extend(expanded)
 
@@ -972,7 +971,7 @@ def _cdf351_353_354(  # ruff:ignore[C901, PLR0912, PLR0915, RET503]
         try:
             # insert data
             cdf[key] = dat_exp[key]
-        except KeyError as exc:  # ruff:ignore[PERF203]
+        except KeyError as exc:
             msg = f"The CDF skeleton has variable {key!r}, but the L0 data does not"
             raise RuntimeError(msg) from exc
         except (pycdf.CDFError, TypeError, ValueError) as exc:
@@ -1159,7 +1158,7 @@ def _cdf352(  # ruff:ignore[C901, PLR0912, PLR0915]
             try:
                 # insert data
                 cdf[key] = dat_exp[key]
-            except KeyError:  # ruff:ignore[PERF203]
+            except KeyError:
                 logger.warning(
                     "The CDF skeleton has variable %r, but the L0 data does not", key
                 )

@@ -109,10 +109,10 @@ def test_configure_logging_file(tmp_path: pathlib.Path) -> None:
     """Test that the log file has messages at all levels with UTC timestamps."""
     log_file = tmp_path / "new_dir" / "run.log"
     logger = logging.getLogger("pyfaradaycup.decommutator.main")
-    before = datetime.datetime.now(datetime.timezone.utc)
+    before = datetime.datetime.now(datetime.UTC)
     with pyfaradaycup.configure_logging(log_file=log_file, console=False) as config:
         logger.debug("a debug message")
-    after = datetime.datetime.now(datetime.timezone.utc)
+    after = datetime.datetime.now(datetime.UTC)
 
     assert config.log_file == log_file
     line = log_file.read_text(encoding="utf-8")
@@ -122,7 +122,7 @@ def test_configure_logging_file(tmp_path: pathlib.Path) -> None:
     )
     assert match is not None
     timestamp = datetime.datetime.fromisoformat(match.group(1)).replace(
-        tzinfo=datetime.timezone.utc
+        tzinfo=datetime.UTC
     )
     assert before - datetime.timedelta(seconds=1) <= timestamp <= after
 
