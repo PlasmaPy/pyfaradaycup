@@ -181,6 +181,8 @@ Compared with the L3i file made in production for 2026-08-03, with `ew_timedep_c
   About 40 have a density, thermal speed, or speed that differs by more than 1e-4, and some of them differ greatly.
   In many, the peak is in a single window, so that the curvature matrix is singular; in others, the fit does not converge, or stops when chi-squared decreases by just under or over 1e-3.
   The flags that differ, in 5 spectra, also change with the first guess.
+- The same holds for the fit of the second population and the uncertainties: the values that are stable in this sense agree to 2.2e-5, and those that differ by more than 1e-4, or are fill in only one of the files, are not stable.
+  The uncertainties are less stable than the parameters, so only 535 of 1205 values of `np_fit_uncertainty` are stable to 1e-5.
 
 The other choices do not match: without `ew_timedep_correct`, no east–west velocity component agrees to 1e-4, with the 20200417 table, only one spectrum's density and east–west component do, and with version 1 of the effective areas, no density does.
 

@@ -68,6 +68,19 @@ There are 5, of which each also has a flag that changes if the first guess
 of the fit changes by a few parts in 10⁹.
 """
 
+SECONDARY_RTOL = 1e-4
+"""The tolerance for the second Maxwellian and the uncertainties of the fits."""
+
+SECONDARY_FRACTION = 0.85
+"""
+The fraction of the spectra that agree to `SECONDARY_RTOL`. The others are
+spectra whose own results change by more than 1e-5 when the first guess of
+the fit changes by a few parts in 10⁹, which includes many uncertainties.
+"""
+
+FILL_MISMATCHES = 5
+"""The most spectra of the day that have one of these only here or in production."""
+
 ANGLE_MISMATCHES = 3
 """
 The most well resolved spectra of the day with a flow angle that is
@@ -219,6 +232,27 @@ def test_get1rdf_sample(
     assert _flag_mismatches(day, ignore=(7,)) <= 1
 
 
+def _check_secondary_and_uncertainties(day: Day) -> None:
+    """Check the fit of the second Maxwellian, and the uncertainties of the fits."""
+    results = [result for result in day.results if result is not None]
+    secondary = np.array([result.estimates[6].n > 0 for result in results])
+    for name, index, field in (
+        ("n3_fit", 6, "n"),
+        ("w3_fit", 6, "w"),
+        ("n3_fit_uncertainty", 6, "dn"),
+        ("w3_fit_uncertainty", 6, "dw"),
+        ("np_fit_uncertainty", 4, "dn"),
+        ("np1_fit_uncertainty", 5, "dn"),
+        ("wp1_fit_uncertainty", 5, "dw"),
+    ):
+        ours, theirs = day.estimate(index, field), day.expected(name)
+        present = np.isfinite(ours) & (secondary | (index != 6))  # ruff:ignore[PLR2004]
+        assert np.count_nonzero(present != (theirs != FILL)) <= FILL_MISMATCHES
+        both = present & (theirs != FILL)
+        close = np.isclose(ours[both], theirs[both], rtol=SECONDARY_RTOL, atol=0)
+        assert close.mean() > SECONDARY_FRACTION
+
+
 @pytest.mark.slow
 def test_get1rdf_day(l2_dir: Path, l3i_file: Path, angle_table: AngleTable) -> None:
     """The results for a day have the values of the production file."""
@@ -226,6 +260,7 @@ def test_get1rdf_day(l2_dir: Path, l3i_file: Path, angle_table: AngleTable) -> N
     _check_moments(day)
     _check_fits(day, "n", "w", "u")
     assert _flag_mismatches(day, ignore=()) <= FLAG_MISMATCHES
+    _check_secondary_and_uncertainties(day)
 
     good = day.expected("DQF")[:, 0] == 0
     good &= (
