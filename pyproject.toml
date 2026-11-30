@@ -77,7 +77,7 @@ zizmor = [
 ]
 
 [tool.ruff]
-target-version = "py39"  # update along with the source code
+target-version = "py313"
 namespace-packages = [ ".github/workflows", "docs" ]
 extend-exclude = [
   ".code",

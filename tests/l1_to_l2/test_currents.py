@@ -128,7 +128,7 @@ def test_apid351_get_currents_gain_bits() -> None:
     currents = spp_swp_spc_apid351_get_currents(
         dat, gain_table=gain_table, offset_table=offset_table
     )
-    for sen, stage in zip(SENSORS, (3, 2, 1, 0)):
+    for sen, stage in zip(SENSORS, (3, 2, 1, 0), strict=True):
         current = getattr(currents, sen)
         assert current.gain.tolist() == [stage]
         i = SENSORS.index(sen)

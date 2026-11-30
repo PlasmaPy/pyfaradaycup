@@ -41,7 +41,7 @@ def _parse_dates(
     for string in value:
         try:
             dates.add(_parse_date(string))
-        except ValueError:  # ruff:ignore[PERF203]
+        except ValueError:
             raise click.BadParameter(  # ruff:ignore[B904, TRY003]
                 f"{string!r} is not a date like 2026-08-03"  # ruff:ignore[EM102]
             )
@@ -55,7 +55,7 @@ def _log_file_path(logdir: pathlib.Path | None, date: datetime.date) -> pathlib.
     The name contains the date and the current UTC time, like
     ``l05_to_l1_20260803_20261029T142301Z.log``.
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     name = f"l05_to_l1_{date:%Y%m%d}_{now:%Y%m%dT%H%M%SZ}.log"
     return pathlib.Path("." if logdir is None else logdir) / name
 

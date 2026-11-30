@@ -37,7 +37,7 @@ def close_cdf(cdf: pycdf.CDF) -> None:
 
 
 @contextlib.contextmanager
-def ignore_chararray_deprecation() -> Generator[None, None, None]:
+def ignore_chararray_deprecation() -> Generator[None]:
     """
     Do not show the deprecation warning for `numpy.char.array`.
 
