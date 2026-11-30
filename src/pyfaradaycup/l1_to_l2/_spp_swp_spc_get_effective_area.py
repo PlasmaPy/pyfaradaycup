@@ -103,11 +103,7 @@ def _incidence(
     """Return ``atan(sqrt(tan(phi * rad)^2 + tan(theta * rad)^2))``, in radians."""
     tan_phi = _idl_function(np.tan, phi * rad)
     tan_theta = _idl_function(np.tan, theta * rad)
-    # squares are products, since with NumPy < 2, x**2 is double precision
-    # for a single precision scalar x
-    return _idl_function(
-        np.arctan, _idl_function(np.sqrt, tan_phi * tan_phi + tan_theta * tan_theta)
-    )
+    return _idl_function(np.arctan, _idl_function(np.sqrt, tan_phi**2 + tan_theta**2))
 
 
 def _is_set(machnum: np.ndarray | float | None) -> bool:
