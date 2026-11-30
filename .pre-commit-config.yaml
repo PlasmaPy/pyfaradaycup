@@ -25,7 +25,9 @@ ci:
 
 # The calibration files that end in .idl are binary IDL save files, which
 # identify tags as IDL source code, so the text hooks would change them
-exclude: ^src/pyfaradaycup/data/calibration/.*\.idl$
+#
+# The SPICE kernels are copies, so they should stay the same as the originals
+exclude: ^src/pyfaradaycup/data/(calibration/.*\.idl|spice_kernels/.*)$
 
 repos:
 

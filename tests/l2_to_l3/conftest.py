@@ -15,6 +15,7 @@ from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import (
     AngleTable,
     spp_swp_spc_get_angle_table,
 )
+from pyfaradaycup.l2_to_l3._spp_swp_spc_load_ephemeris_standardset import MOC_DIR_ENV
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,6 +54,20 @@ def angle_table_file() -> Path:
 def angle_table(angle_table_file: Path) -> AngleTable:
     """Return the flow angle lookup table, which is read once."""
     return spp_swp_spc_get_angle_table(angle_table_file)
+
+
+@pytest.fixture(scope="session")
+def moc_dir() -> Path:
+    """
+    Return the ``moc_data_products`` directory with the SPICE kernels.
+
+    The kernels are not in the repository, so tests that use them are
+    skipped unless the ``PYFARADAYCUP_MOC_DIR`` environment variable is set.
+    """
+    directory = os.environ.get(MOC_DIR_ENV)
+    if not directory:
+        pytest.skip(f"{MOC_DIR_ENV} is not set")
+    return Path(directory)
 
 
 @pytest.fixture(name="l2_dir")

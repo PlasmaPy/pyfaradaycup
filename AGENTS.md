@@ -66,6 +66,10 @@ and imported from there.
   too large for the repository. Tests that need it are skipped unless the
   `PYFARADAYCUP_CALIBRATION_DIR` environment variable is set to the
   directory that contains it.
+- The SPICE kernels for the L3 ephemeris are also too large. The tests
+  that compare it with production are skipped unless the
+  `PYFARADAYCUP_MOC_DIR` environment variable is set to the
+  `moc_data_products` directory.
 - Mark long-running tests with `@pytest.mark.slow`. Deselect them with
   `-m "not slow"`.
 - Warnings are treated as errors during tests.
