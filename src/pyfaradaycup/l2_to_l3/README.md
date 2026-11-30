@@ -276,8 +276,8 @@ They differ from CODATA 2018 by 8 parts in 10⁶ and 9 parts in 10⁸, so the sp
 
 ### Types
 
-With NumPy < 2, which is used with Python 3.9 and 3.10, a double precision scalar combined with a single precision array gives a single precision array, while IDL and NumPy 2 give double precision.
-Where this happens, as in `z - mom1` of `spp_swp_spc_zmoments`, the array is cast explicitly, so that the results are the same with both versions of NumPy.
+IDL gives a double precision result when a double precision scalar is combined with a single precision array, as NumPy 2 does.
+NumPy < 2, which was supported when this was ported, gave a single precision one, so some arrays and constants are cast explicitly, as in `z - mom1` of `spp_swp_spc_zmoments`.
 
 ## Possible bugs in the original code
 
