@@ -44,18 +44,18 @@ jobs:
       matrix:
         include:
 
-        - name: Tests, Python 3.14
+        - name: Tests, Python 3.14, Ubuntu
           # Doctests are run only for most recent Python (see noxfile.py)
-          os: macos-latest
+          os: ubuntu-latest
           python: '3.14'
           nox_session: tests-3.14
 
-        - name: Tests, Python 3.13
+        - name: Tests, Python 3.13, Windows
           os: windows-latest
           python: '3.13'
           nox_session: tests-3.13
 
-        - name: Tests with code coverage and Dagster, Python 3.14
+        - name: Tests with code coverage and Dagster, Python 3.14, Ubuntu
           os: ubuntu-latest
           python: '3.14'
           nox_session: dagster_with_coverage
@@ -111,3 +111,32 @@ jobs:
         fail_ci_if_error: false
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # macOS runners can take a long time to become available, so pull
+  # requests do not wait for them.
+  tests-macos:
+    name: Tests, Python 3.14, macOS
+    if: >-
+      github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.3.3
+      with:
+        python-version: '3.14'
+        enable-cache: true  # zizmor: ignore[cache-poisoning]
+        cache-suffix: tests-3.14-3.14-${{ runner.os }}
+
+    - name: Run Nox session tests-3.14
+      shell: bash -el {0}
+      run: uv run noxfile.py --session 'tests-3.14'
