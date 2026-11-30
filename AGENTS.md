@@ -21,12 +21,20 @@ files into Level 0.5 (L0.5 or L05) CDF files:
 
 The `pyfaradaycup.l2_to_l3` subpackage is a port of the IDL code that
 converts SPC L2i CDF files into L3i CDF files of proton and alpha
-moments and fits, with the `l2_to_l3` command line tool. Like `pyfaradaycup.l1_to_l2`, it has one
-private module for each IDL routine, named after it (for example,
-`_spp_swp_spc_load_l2` for `spp_swp_spc_load_l2.pro`), and its
-`README.md` lists the differences from IDL and the remaining tasks.
-Routines that L1 to L2 also uses are ported in `pyfaradaycup.l1_to_l2`
-and imported from there.
+moments and fits. Like `pyfaradaycup.l1_to_l2`, it has one private
+module for each IDL routine, named after it (for example,
+`_spp_swp_spc_load_l2` for `spp_swp_spc_load_l2.pro`). Routines that L1
+to L2 also uses are ported in `pyfaradaycup.l1_to_l2` and imported from
+there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
+
+- `_spp_swp_spc_write_l3_spci_cdf` analyzes every spectrum of a day and
+  writes the L3i file, and `_spp_swp_spc_get1rdf` analyzes one spectrum.
+- `main` defines the `l2_to_l3` command line tool.
+- `README.md` lists the differences from IDL, the comparison with a file
+  made in production, possible bugs in the IDL code, and the remaining
+  tasks. Update it when the code changes.
+- The results of some fits depend on rounding, so they can differ between
+  platforms and versions of NumPy.
 
 ## Development
 
