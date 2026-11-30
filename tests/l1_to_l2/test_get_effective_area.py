@@ -116,3 +116,14 @@ def test_machnum_zero_is_cold() -> None:
         spp_swp_spc_get_effective_area(phi, theta, machnum=0).dat,
         spp_swp_spc_get_effective_area(phi, theta).dat,
     )
+
+
+def test_cold_double_precision() -> None:
+    """Double precision angles give the area of the single precision ones."""
+    phi = np.linspace(0, 0.5, 11)
+    theta = np.full(11, 0.05)
+    double = spp_swp_spc_get_effective_area(phi, theta)
+    single = spp_swp_spc_get_effective_area(
+        phi.astype(np.float32), theta.astype(np.float32)
+    )
+    np.testing.assert_allclose(double.dat, single.dat, rtol=1e-5)
