@@ -219,7 +219,7 @@ def label_region(data: np.ndarray) -> np.ndarray:
     return (np.cumsum(starts) * nonzero).astype(np.uint32)
 
 
-def median(array: np.ndarray) -> np.generic:
+def median[ScalarT: np.generic](array: np.ndarray[Any, np.dtype[ScalarT]]) -> ScalarT:
     """
     Return the median of an array, like IDL's ``median`` without ``/EVEN``.
 
