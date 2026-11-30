@@ -28,6 +28,12 @@ on:
 
 permissions: {}  # disable all GitHub permissions for the workflow
 
+# When a pull request is updated, cancel the runs for its earlier commits.
+# Other runs are in their own group so that they are never canceled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
