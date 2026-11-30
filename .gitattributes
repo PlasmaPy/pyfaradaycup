@@ -1,2 +1,3 @@
 *.cdf binary
 src/pyfaradaycup/data/calibration/*.idl binary
+src/pyfaradaycup/data/spice_kernels/* binary

@@ -8,7 +8,7 @@ That reads the L2i file with `spp_swp_spc_load_l2`, and `spp_swp_spc_write_l3_sp
 The L3 step is commented out of `scripts/spp_swp_spc_soc_L0L2_processing_idlscript`; the release session scripts (`scripts/psp_swp_spc_vv_rel2*_session_script*`) run it by hand with `ew_timedep_correct=1`.
 
 The port is in progress.
-So far, it reads the L2i file, the names of the data quality flags, and the flow angle lookup table, and analyzes one spectrum at a time.
+So far, it reads the L2i file, the names of the data quality flags, and the flow angle lookup table, analyzes one spectrum at a time, and computes the ephemeris.
 
 The code is a port of IDL code, and keeps the names of the IDL routines where possible.
 Routines that the L1 to L2 step also uses, such as `spp_swp_spc_get_effective_area` and `spp_swp_spc_crosstalk_correction_factor`, are ported in `pyfaradaycup.l1_to_l2` and imported from there.
@@ -23,19 +23,19 @@ Routines that the L1 to L2 step also uses, such as `spp_swp_spc_get_effective_ar
 | `_spp_swp_spc_pmax_response.py`: `spp_swp_spc_pmax_response`, `PmaxResponse`, `spc_fluxfunction`, `spp_swp_spc_pmax_response_normal_curvefit` | the routines of the same names in `spp_swp_spc_pmax_response.pro`                               |
 | `_spp_swp_spc_get_angles.py`: `spp_swp_spc_get_angles`, `Angles`                                                                              | the table lookup of `spp_swp_spc_get_angles.pro`                                                |
 | `_spp_swp_spc_get1rdf.py`: `spp_swp_spc_get1rdf`, `Rdf`, `MomentEstimate`                                                                     | `spp_swp_spc_get1rdf.pro`, and the structures it returns                                        |
+| `_spp_swp_spc_get_l3ephempars.py`: `spp_swp_spc_get_l3ephempars`                                                                              | `spp_swp_spc_get_l3ephempars.pro`                                                               |
+| `_spp_swp_spc_load_ephemeris_standardset.py`: `spp_swp_spc_load_ephemeris_standardset`, `get_lte_kernels`, `Ephemeris`                        | `spp_swp_spc_load_ephemeris_standardset.pro`, and `get_lte_kernels` in the same file            |
 | `pyfaradaycup.l1_to_l2._spp_swp_spc_get_effective_area`: `spp_swp_spc_get_effective_area`                                                     | `spp_swp_spc_get_effective_area.pro`, now with the warm plasma and analytic approximation cases |
 | `pyfaradaycup.l1_to_l2._spp_swp_spc_ev2kms`: `spp_swp_spc_ev2kms`                                                                             | `spp_swp_spc_ev2kms.pro`                                                                        |
 | `pyfaradaycup.utils.idl`: `fitcurve`, `trisol`, `interpolate`                                                                                 | IDL's `CURVEFIT` (`idllib/curvefit.pro`), `TRISOL`, and `INTERPOLATE`                           |
 
 These routines remain to be ported:
 
-| Original                                     | Purpose                                                                   |
-| -------------------------------------------- | ------------------------------------------------------------------------- |
-| `spp_swp_spc_process_l3i_multithread.pro`    | runs `spp_swp_spc_l2i_to_l3_date` for each date, in parallel              |
-| `spp_swp_spc_l2i_to_l3_date.pro`             | makes the L3i file for each date                                          |
-| `spp_swp_spc_write_l3_spci_cdf.pro`          | analyzes every spectrum of a day and writes the L3i file (also `crosspn`) |
-| `spp_swp_spc_get_l3ephempars.pro`            | spacecraft ephemeris, with a cache file                                   |
-| `spp_swp_spc_load_ephemeris_standardset.pro` | SPICE lookups (also `get_lte_kernels`)                                    |
+| Original                                  | Purpose                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `spp_swp_spc_process_l3i_multithread.pro` | runs `spp_swp_spc_l2i_to_l3_date` for each date, in parallel              |
+| `spp_swp_spc_l2i_to_l3_date.pro`          | makes the L3i file for each date                                          |
+| `spp_swp_spc_write_l3_spci_cdf.pro`       | analyzes every spectrum of a day and writes the L3i file (also `crosspn`) |
 
 > [!NOTE]
 > This file was generated with Claude.
@@ -50,7 +50,9 @@ These routines remain to be ported:
   Give its path with `table_file`, or set the `PYFARADAYCUP_CALIBRATION_DIR` environment variable to the directory that contains it.
   Tests that need it are skipped otherwise.
 - The effective area table and the crosstalk coupling history, which are in the package data for the L1 to L2 step.
-- SPICE kernels, which are not in the package data (see the to-do list).
+- SPICE kernels, in the `moc_data_products` directory that is given with `moc_dir` or the `PYFARADAYCUP_MOC_DIR` environment variable, for the ephemeris.
+  The small text kernels that IDL has in `code_path + 'spice_kernels/'` (`heliospheric.tf`, `pck00010.tpc`, and `spp_vDRAFT_20180830.tf`), the leap second kernel, and the spacecraft clock kernel are in the package data.
+  The others, such as the SPKs and the attitude kernels, are too large for it.
 
 ## Differences from the original code
 
@@ -187,6 +189,30 @@ Compared with the L3i file made in production for 2026-08-03, with `ew_timedep_c
 
 The other choices do not match: without `ew_timedep_correct`, no east–west velocity component agrees to 1e-4, with the 20200417 table, only one spectrum's density and east–west component do, and with version 1 of the effective areas, no density does.
 
+### Ephemeris (`spp_swp_spc_get_l3ephempars`, `spp_swp_spc_load_ephemeris_standardset`)
+
+- The directories are arguments, and the SPKs can be given, so that an older one can be used.
+- The results are a dataclass with the spectra along the first axis.
+- The leap second and spacecraft clock kernels are those of the package data if `moc_dir` has none.
+- New cache files are `.npz` files, since SciPy cannot write IDL save files.
+  The `.idl` cache files of IDL can be read, but this has not been tested with an actual file.
+- A cache file is used only if every time is the same, rather than if the sum of the differences is 0.
+- With no reconstructed ephemeris, the predicted one is used, where IDL stops.
+- In `get_lte_kernels`, limits that are reversed are swapped, where IDL sets both to the lower one.
+- Without an attitude for a time, `cmat_full` is NaN, so that the velocities in RTN will be fill, and a warning is logged.
+  IDL does not check `found`.
+- Afterward, only the kernels that were loaded are unloaded, while IDL clears every kernel.
+- The unused keywords `HG_frame_name`, `unload`, and `corr`, and the `predicts` keyword of `spp_swp_spc_load_ephemeris_standardset`, are not ported.
+
+Behaviors of IDL that are reproduced:
+
+- The time given to SPICE is `1e-9 * TT2000`, which takes TT as TDB.
+- The predicted ephemeris is the last in order of file name, and only the last reconstructed ephemeris is considered.
+- An error from SPICE, such as for a fill value, stops the day.
+
+With the kernels that production used for 2026-08-03 (`spp_nom_20180812_20300101_v044_PostV7_short.bsp`, rather than the newer `v45` that would now be chosen, and `de430s.bsp` for `de430.bsp`), `sc_pos_HCI`, `sc_vel_HCI`, `carr_longitude`, and `carr_latitude` are the same as in the production L3i file.
+The velocities in RTN from its velocities in the spacecraft frame, `C.T @ v + vsc_RTN`, agree to 1.1e-4 km/s, with the rounding of the latter to single precision.
+
 ### Speed (`spp_swp_spc_ev2kms`)
 
 The elementary charge (1.6021892e-19 C) and proton mass (1.67262178e-27 kg) hard-coded in IDL are used.
@@ -218,7 +244,8 @@ They will be checked as the routines are ported.
 Items marked with ⚠️ would change the numerical results, so the L3i files would no longer match the ones made in production exactly.
 
 - [ ] Port the remaining routines (see the table above), and the `l2_to_l3` command line tool.
-- [ ] Find the SPICE kernels for 2026-08-03 (`de430.bsp`, `psp_dyn_2018_135_100.tf`, an SPK for the spacecraft that covers 2026-08, and the attitude kernels for 2026-08-02 to 2026-08-04), or the ephemeris cache file `spp_swp_spc_l3ephem_20260803.idl`, to test the ephemeris and RTN velocities.
+- [ ] Compare with an ephemeris cache file made by IDL, such as `spp_swp_spc_l3ephem_20260803.idl`, to check how the dimensions of `cmat_full` are read from it.
+- [ ] Find out what IDL gives for `cmat_full` when there is no attitude for a time, where the port gives NaN.
 - [ ] Correct the `Calibrations_used` global attribute of the skeleton, which lists `uvphithetalookup_20200417` and `effectiveAreaTable_v1`.
   The production file for 2026-08-03 was made with `uvphithetalookup_20190819` and `effectiveAreaTable_v0`, the defaults in IDL. ⚠️
 - [ ] Use `astropy.constants` instead of the hard-coded constants, such as `13842`, `9.58e7`, `1.04396848e-8`, `15.348852`, and those of `spp_swp_spc_ev2kms` and `spp_swp_spc_pmax_response`. ⚠️
