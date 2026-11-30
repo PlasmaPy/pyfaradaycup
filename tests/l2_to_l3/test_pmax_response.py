@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from scipy.integrate import trapezoid
 from scipy.special import erfc
 
 from pyfaradaycup.l2_to_l3._spp_swp_spc_pmax_response import (
@@ -65,7 +64,7 @@ def test_fluxfunction_integral() -> None:
     """
     v = np.linspace(P[0] - 10 * P[1], P[0] + 10 * P[1], 20001) * 1e3
     volt = v**2 / (2 * Q_OVER_M)
-    integral = trapezoid(spc_fluxfunction(volt, P), volt)
+    integral = np.trapezoid(spc_fluxfunction(volt, P), volt)
     np.testing.assert_allclose(integral, E_PC * P[2] * 1e6 * P[0] * 1e3, rtol=1e-9)
 
 

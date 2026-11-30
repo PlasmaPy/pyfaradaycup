@@ -335,12 +335,7 @@ def _gfunct(x: np.ndarray, a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
     This is the function of the example in NV5's documentation of
     ``CURVEFIT``.
-
-    As in IDL, the arithmetic is double precision if ``a`` is, which
-    NumPy < 2 does not do for a double precision scalar and a single
-    precision array.
     """
-    x = np.asarray(x, dtype=np.result_type(x, a))
     bx = np.exp(a[1] * x)
     pder = np.stack([bx, a[0] * x * bx, np.ones_like(x)], axis=1)
     return a[0] * bx + a[2], pder

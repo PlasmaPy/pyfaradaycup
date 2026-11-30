@@ -137,9 +137,7 @@ def spp_swp_spc_zmoments(
             np.nansum((dpx * dx * z / mom0) ** 2) + (mom1 * dmom0 / mom0) ** 2
         )
 
-        # as in IDL, z - mom1 has the type of mom1 if that is double
-        # precision, which NumPy < 2 does not do for a single precision z
-        dz = z.astype(np.result_type(z.dtype, np.asarray(mom1).dtype)) - mom1
+        dz = z - mom1
         mom2_sq = np.nansum(px * dx * dz**2) / mom0
         dmom2_sq = np.sqrt(
             np.nansum(((dx * dpx * dz**2) / mom0) ** 2)

@@ -298,7 +298,7 @@ def _spectrum(  # ruff:ignore[PLR0913, PLR0917]
         c=c,
         d=d,
         itot=itot,
-        noisemid=(noise_est0 + noise_est1) / np.float32(2),
+        noisemid=(noise_est0 + noise_est1) / 2.0,
         noiselow=np.fmin(noise_est0, noise_est1),
         noisehi=np.fmax(noise_est0, noise_est1),
         err=np.sqrt(noise_difference * noise_difference + uncertainty * uncertainty),
@@ -473,18 +473,16 @@ def _flow_angles(  # ruff:ignore[PLR0913]
     sigphi = np.sqrt(average((angles.phi - phi) * (angles.phi - phi)))
     sigtheta = np.sqrt(average((angles.theta - theta) * (angles.theta - theta)))
 
-    # the errors from noise; these are arrays of one element, so that the
-    # single precision arithmetic does not depend on the version of NumPy
-    peak = np.array([loc])
-    a, b, c, d, itot_peak = (x[peak] for x in (s.a, s.b, s.c, s.d, s.itot))
+    # the errors from noise
+    a, b, c, d, itot_peak = (x[loc] for x in (s.a, s.b, s.c, s.d, s.itot))
     kp = phi / (kew * ((d + a) - (b + c)) / itot_peak)
-    di = np.array([s.noisemid]) / 4.0
+    di = s.noisemid / 4.0
     itot_sq = itot_peak * itot_peak
     dphi = np.sqrt(
         ((4.0 * (kp * kp)) / (itot_sq * itot_sq))
         * (2.0 * (di * di))
         * ((a + d) * (a + d) + (b + c) * (b + c))
-    )[0]
+    )
     sigma_phi = np.sqrt(sigphi * sigphi + dphi * dphi)
     # IDL uses dphi rather than dtheta here
     sigma_theta = np.sqrt(sigtheta * sigtheta + dphi * dphi)
@@ -545,7 +543,7 @@ def _get1rdf(  # ruff:ignore[PLR0915]
 
     m = _flux_model(s)
     ppa, ppaloc = _max(itot)
-    flags[1] = ppa < np.float32(4) * s.noiselow
+    flags[1] = ppa < 4.0 * s.noiselow
     flags[2] = ppa < s.noisehi
     flags[12] = s.volt[ppaloc] == s.volt.min()
     flags[11] = s.volt[ppaloc] == s.volt.max()
@@ -617,7 +615,7 @@ def _get1rdf(  # ruff:ignore[PLR0915]
     flags[10] = (itot[a1pkloc - 1] >= itot[a1pkloc]) or (
         itot[a1pkloc + 1] >= itot[a1pkloc]
     )
-    flags[8] = (flags[10] == 1) or (a1pkcurr < np.float32(4) * s.noiselow)
+    flags[8] = (flags[10] == 1) or (a1pkcurr < 4.0 * s.noiselow)
 
     # estimator 4c: secondary component
     i_rem = itot - (p1curr + a1curr)
@@ -675,7 +673,7 @@ def _get1rdf(  # ruff:ignore[PLR0915]
     ]
 
     flags[0] = np.any(flags[[2, 6, 11, 12, 13, 5]] > 0)
-    limit = np.float32(15) * DTOR
+    limit = 15.0 * DTOR
     flags[7] = (
         (np.abs(angles1.sigma_phi) > limit)
         or (np.abs(angles1.sigma_theta) > limit)
