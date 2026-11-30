@@ -12,3 +12,6 @@ Command line tools
 
 .. click:: pyfaradaycup.l1_to_l2.main:l1_to_l2
    :prog: l1_to_l2
+
+.. click:: pyfaradaycup.l2_to_l3.main:l2_to_l3
+   :prog: l2_to_l3

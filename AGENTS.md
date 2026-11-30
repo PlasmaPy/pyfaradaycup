@@ -19,9 +19,9 @@ files into Level 0.5 (L0.5 or L05) CDF files:
   which takes a required `L0PATH` argument that is an L0 file or a
   directory of L0 files.
 
-The `pyfaradaycup.l2_to_l3` subpackage is a port, in progress, of the
-IDL code that converts SPC L2i CDF files into L3i CDF files of proton
-and alpha moments and fits. Like `pyfaradaycup.l1_to_l2`, it has one
+The `pyfaradaycup.l2_to_l3` subpackage is a port of the IDL code that
+converts SPC L2i CDF files into L3i CDF files of proton and alpha
+moments and fits, with the `l2_to_l3` command line tool. Like `pyfaradaycup.l1_to_l2`, it has one
 private module for each IDL routine, named after it (for example,
 `_spp_swp_spc_load_l2` for `spp_swp_spc_load_l2.pro`), and its
 `README.md` lists the differences from IDL and the remaining tasks.

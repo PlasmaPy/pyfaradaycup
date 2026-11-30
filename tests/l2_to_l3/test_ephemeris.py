@@ -33,12 +33,6 @@ JD = julday(datetime.date(2026, 8, 3))
 
 FILL_EPOCH = np.iinfo(np.int64).min
 
-PRODUCTION_SPK = "spp_nom_20180812_20300101_v044_PostV7_short.bsp"
-"""
-The predicted ephemeris that was used in production for 2026-08-03. There is
-a newer one now, so `get_lte_kernels` would not choose it.
-"""
-
 RTN_ATOL = 2e-4
 """
 The tolerance for velocities in RTN in km/s, which is for the rounding of the
@@ -384,25 +378,6 @@ def _rtn_velocity(ephemeris: Ephemeris) -> np.ndarray:
     t /= np.linalg.norm(t, axis=1, keepdims=True)
     n = np.cross(r, t)
     return np.stack([np.sum(velocity * axis, axis=1) for axis in (r, t, n)], axis=1)
-
-
-@pytest.fixture(scope="module")
-def production_kernels(moc_dir: Path) -> dict[str, Path]:
-    """Return the kernels that reproduce the production L3i file for 2026-08-03."""
-    spk = moc_dir / "ephemerides" / PRODUCTION_SPK
-    # de430s gives the same results, and is in the directory
-    planets = [
-        moc_dir / "planetary_ephemeris" / "de430.bsp",
-        *sorted(moc_dir.glob("old_SPADER/*/app/data/spice/de430s.bsp")),
-    ]
-    planets = [file for file in planets if file.is_file()]
-    if not spk.is_file() or not planets:
-        pytest.skip(f"The kernels for 2026-08-03 are not in {moc_dir}")
-    return {
-        "moc_dir": moc_dir,
-        "spacecraft_ephemeris": spk,
-        "planetary_ephemeris": planets[0],
-    }
 
 
 def test_production_ephemeris(
