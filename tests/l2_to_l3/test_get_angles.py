@@ -9,7 +9,7 @@ import pytest
 
 from pyfaradaycup.l1_to_l2._spp_swp_spc_moments import DTOR
 from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import AngleTable
-from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angles import _at, spp_swp_spc_get_angles
+from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angles import spp_swp_spc_get_angles
 
 MACH_INDEX = 12
 """The slice of the table for a Mach number of 10."""
@@ -82,21 +82,6 @@ def test_get_angles_off_table(angle_table: AngleTable) -> None:
     )
     assert angles.off_table_flag[0] == 1
     assert np.hypot(angles.phi[0], angles.theta[0]) / DTOR <= angles.max_fov_degrees
-
-
-def test_at_raises_out_of_range() -> None:
-    """
-    Subscripts beyond the edge raise `IndexError`, as IDL does for scalar
-    subscripts, rather than wrapping around as NumPy does for -1.
-
-    With the default table this cannot happen, since its ratios are NaN
-    beyond about 50°, so the closest cell is never on the edge.
-    """
-    array = np.arange(12.0).reshape(3, 4)
-    assert _at(array, 2, 3) == array[2, 3]
-    for i, j in [(-1, 0), (0, -1), (3, 0), (0, 4)]:
-        with pytest.raises(IndexError, match="out of range"):
-            _at(array, i, j)
 
 
 def test_get_angles_never_at_edge(angle_table: AngleTable) -> None:
@@ -310,10 +295,29 @@ def test_synthetic_angles_beyond_90() -> None:
     np.testing.assert_array_equal(np.isnan(angles.theta), [False, True])
 
 
-def test_synthetic_edge_raises() -> None:
-    """If the closest cell is on the edge, its gradient is out of range."""
+def test_synthetic_upper_edge_raises() -> None:
+    """If the closest cell is on the upper edge, its gradient is out of range."""
     table = _synthetic_table(nan_border=False)
-    with pytest.raises(IndexError, match="out of range"):
+    with pytest.raises(IndexError, match="out of bounds"):
         spp_swp_spc_get_angles(
             us=np.array([0.0]), vs=np.array([1.0]), machnum=10.0, table=table
         )
+
+
+def test_synthetic_lower_edge() -> None:
+    """
+    If the closest cell is on the lower edge, its gradient uses the last
+    element, as a scalar subscript of -1 does in IDL 8 or later.
+    """
+    table = _synthetic_table(nan_border=False)
+    offset = 0.1
+    phi = table.phi[0, 0] - offset
+    angles = spp_swp_spc_get_angles(
+        us=np.array([0.0]),
+        vs=np.array([phi * SLOPE / 2]),
+        machnum=10.0,
+        table=table,
+    )
+    # the table is linear, so the gradient is the same across its ends
+    np.testing.assert_allclose(angles.phi / DTOR, phi, rtol=SYNTHETIC_RTOL)
+    assert angles.off_table_flag[0] == 1
