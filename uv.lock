@@ -1584,7 +1584,7 @@ dev = [
     { name = "nox-uv" },
     { name = "pre-commit" },
     { name = "pydata-sphinx-theme" },
-    { name = "pytest" },
+    { name = "pytest", specifier = ">=9" },
     { name = "pytest-check", specifier = ">=2.9.1" },
     { name = "pytest-cov" },
     { name = "pytest-filter-subpackage" },
@@ -1610,7 +1610,7 @@ nox = [
 ]
 test = [
     { name = "cdflib" },
-    { name = "pytest" },
+    { name = "pytest", specifier = ">=9" },
     { name = "pytest-check", specifier = ">=2.9.1" },
     { name = "pytest-cov" },
     { name = "pytest-filter-subpackage" },
