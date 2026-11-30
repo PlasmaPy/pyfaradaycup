@@ -134,3 +134,29 @@ def make_angle_table() -> Callable[..., AngleTable]:
 def synthetic_table() -> AngleTable:
     """Return a small table whose ratios are proportional to the angles."""
     return _synthetic_table()
+
+
+PRODUCTION_SPK = "spp_nom_20180812_20300101_v044_PostV7_short.bsp"
+"""
+The predicted ephemeris that was used in production for 2026-08-03. There is
+a newer one now, so `get_lte_kernels` would not choose it.
+"""
+
+
+@pytest.fixture(scope="session")
+def production_kernels(moc_dir: Path) -> dict[str, Path]:
+    """Return the kernels that reproduce the production L3i file for 2026-08-03."""
+    spk = moc_dir / "ephemerides" / PRODUCTION_SPK
+    # de430s gives the same results, and is in the directory
+    planets = [
+        moc_dir / "planetary_ephemeris" / "de430.bsp",
+        *sorted(moc_dir.glob("old_SPADER/*/app/data/spice/de430s.bsp")),
+    ]
+    planets = [file for file in planets if file.is_file()]
+    if not spk.is_file() or not planets:
+        pytest.skip(f"The kernels for 2026-08-03 are not in {moc_dir}")
+    return {
+        "moc_dir": moc_dir,
+        "spacecraft_ephemeris": spk,
+        "planetary_ephemeris": planets[0],
+    }
