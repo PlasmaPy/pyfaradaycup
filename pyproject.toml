@@ -46,34 +46,34 @@ dev = [
 ]
 test = [
   "cdflib>=1.3",
-  "pytest>=9",
-  "pytest-check>=2.9.1",
-  "pytest-cov>=6",
+  "pytest>=9.2",
+  "pytest-check>=3.1",
+  "pytest-cov>=7.1",
   "pytest-filter-subpackage>=0.2",
-  "xarray>=2025.1",
+  "xarray>=2026.9",
 ]
 docs = [
-  "pydata-sphinx-theme>=0.16",
-  "sphinx>=8.2",
-  "sphinx-click>=6",
+  "pydata-sphinx-theme>=0.24",
+  "sphinx>=9.2",
+  "sphinx-click>=6.2",
   "sphinx-copybutton>=0.5.2",
   "sphinx-notfound-page>=1.1",
 ]
 dagster = [
-  "dagster>=1.12.1",
+  "dagster>=1.13.31",
 ]
 lint = [
-  "pre-commit>=4.1",
+  "pre-commit>=4.7",
 ]
 nox = [
-  "nox>=2025.2.9",
-  "nox-uv>=0.1",
+  "nox>=2026.10.20",
+  "nox-uv>=0.8.2",
 ]
 typecheck = [
-  "ty>=0.0.2",
+  "ty>=0.0.115",
 ]
 zizmor = [
-  "zizmor>=0.8",
+  "zizmor>=1.33",
 ]
 
 [tool.ruff]

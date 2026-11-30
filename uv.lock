@@ -1579,48 +1579,48 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dagster = [{ name = "dagster", specifier = ">=1.12.1" }]
+dagster = [{ name = "dagster", specifier = ">=1.13.31" }]
 dev = [
     { name = "cdflib", specifier = ">=1.3" },
-    { name = "dagster", specifier = ">=1.12.1" },
-    { name = "nox", specifier = ">=2025.2.9" },
-    { name = "nox-uv", specifier = ">=0.1" },
-    { name = "pre-commit", specifier = ">=4.1" },
-    { name = "pydata-sphinx-theme", specifier = ">=0.16" },
-    { name = "pytest", specifier = ">=9" },
-    { name = "pytest-check", specifier = ">=2.9.1" },
-    { name = "pytest-cov", specifier = ">=6" },
+    { name = "dagster", specifier = ">=1.13.31" },
+    { name = "nox", specifier = ">=2026.10.20" },
+    { name = "nox-uv", specifier = ">=0.8.2" },
+    { name = "pre-commit", specifier = ">=4.7" },
+    { name = "pydata-sphinx-theme", specifier = ">=0.24" },
+    { name = "pytest", specifier = ">=9.2" },
+    { name = "pytest-check", specifier = ">=3.1" },
+    { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pytest-filter-subpackage", specifier = ">=0.2" },
-    { name = "sphinx", specifier = ">=8.2" },
-    { name = "sphinx-click", specifier = ">=6" },
+    { name = "sphinx", specifier = ">=9.2" },
+    { name = "sphinx-click", specifier = ">=6.2" },
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
     { name = "sphinx-notfound-page", specifier = ">=1.1" },
-    { name = "ty", specifier = ">=0.0.2" },
-    { name = "xarray", specifier = ">=2025.1" },
-    { name = "zizmor", specifier = ">=0.8" },
+    { name = "ty", specifier = ">=0.0.115" },
+    { name = "xarray", specifier = ">=2026.9" },
+    { name = "zizmor", specifier = ">=1.33" },
 ]
 docs = [
-    { name = "pydata-sphinx-theme", specifier = ">=0.16" },
-    { name = "sphinx", specifier = ">=8.2" },
-    { name = "sphinx-click", specifier = ">=6" },
+    { name = "pydata-sphinx-theme", specifier = ">=0.24" },
+    { name = "sphinx", specifier = ">=9.2" },
+    { name = "sphinx-click", specifier = ">=6.2" },
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
     { name = "sphinx-notfound-page", specifier = ">=1.1" },
 ]
-lint = [{ name = "pre-commit", specifier = ">=4.1" }]
+lint = [{ name = "pre-commit", specifier = ">=4.7" }]
 nox = [
-    { name = "nox", specifier = ">=2025.2.9" },
-    { name = "nox-uv", specifier = ">=0.1" },
+    { name = "nox", specifier = ">=2026.10.20" },
+    { name = "nox-uv", specifier = ">=0.8.2" },
 ]
 test = [
     { name = "cdflib", specifier = ">=1.3" },
-    { name = "pytest", specifier = ">=9" },
-    { name = "pytest-check", specifier = ">=2.9.1" },
-    { name = "pytest-cov", specifier = ">=6" },
+    { name = "pytest", specifier = ">=9.2" },
+    { name = "pytest-check", specifier = ">=3.1" },
+    { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pytest-filter-subpackage", specifier = ">=0.2" },
-    { name = "xarray", specifier = ">=2025.1" },
+    { name = "xarray", specifier = ">=2026.9" },
 ]
-typecheck = [{ name = "ty", specifier = ">=0.0.2" }]
-zizmor = [{ name = "zizmor", specifier = ">=0.8" }]
+typecheck = [{ name = "ty", specifier = ">=0.0.115" }]
+zizmor = [{ name = "zizmor", specifier = ">=1.33" }]
 
 [[package]]
 name = "pygments"
