@@ -62,7 +62,10 @@ def _read_idl_cache(file: pathlib.Path) -> Ephemeris:
 def _read_cache(file: pathlib.Path) -> Ephemeris:
     """Read a cache file made by `_write_cache`."""
     with np.load(file) as data:
-        return Ephemeris(**{name: data[name] for name in data.files})
+        values = {name: data[name] for name in data.files}
+    # files written before the names of the SPKs were stored do not have them
+    values["spks"] = tuple(str(name) for name in values.get("spks", ()))
+    return Ephemeris(**values)
 
 
 def _write_cache(file: pathlib.Path, ephemeris: Ephemeris) -> None:

@@ -149,6 +149,10 @@ def test_load_ephemeris(
     )
     assert spiceypy.ktotal("ALL") == loaded
     np.testing.assert_array_equal(ephemeris.etgrid, 1e-9 * epochs)
+    assert ephemeris.spks == (
+        "de430.bsp",
+        "spp_nom_20180812_20300101_v044_PostV7.bsp",
+    )
 
     start = np.array([-2.5e7, -1.0e8, 6.8e6])
     elapsed = ephemeris.etgrid - ephemeris.etgrid[0]
@@ -288,6 +292,7 @@ def _ephemeris(epochs: np.ndarray) -> Ephemeris:
         cmat_sunang=values(n),
         carrvec=values(n, 6) + 100,
         state_hgi=values(n, 6) + 200,
+        spks=("planets.bsp", "spacecraft.bsp"),
     )
 
 
@@ -327,6 +332,19 @@ def test_ephempars_cache(
     assert len(calls) == 2  # ruff:ignore[PLR2004]
 
 
+def test_ephempars_cache_without_spks(
+    tmp_path: Path, epochs: np.ndarray, calls: list[np.ndarray]
+) -> None:
+    """A cache file written before the names of the SPKs were stored can be used."""
+    values = vars(_ephemeris(epochs)).copy()
+    del values["spks"]
+    file = tmp_path / "2026" / "08" / "spp_swp_spc_l3ephem_20260803.npz"
+    file.parent.mkdir(parents=True)
+    np.savez(file, **values)
+    assert spp_swp_spc_get_l3ephempars(epochs, ephemeris_dir=tmp_path).spks == ()
+    assert calls == []
+
+
 def test_ephempars_no_cache(epochs: np.ndarray, calls: list[np.ndarray]) -> None:
     """Without a directory for the cache, the ephemeris is computed."""
     spp_swp_spc_get_l3ephempars(epochs)
@@ -354,7 +372,10 @@ def test_ephempars_idl_cache(
     }
     monkeypatch.setattr(ephempars, "readsav", lambda _: save)
     _touch(tmp_path / "2026" / "08", "spp_swp_spc_l3ephem_20260803.idl")
-    _assert_same(spp_swp_spc_get_l3ephempars(epochs, ephemeris_dir=tmp_path), expected)
+    ephemeris = spp_swp_spc_get_l3ephempars(epochs, ephemeris_dir=tmp_path)
+    # the names of the SPKs are not in the files from IDL
+    assert ephemeris.spks == ()
+    _assert_same(ephemeris, dataclasses.replace(expected, spks=()))
     assert calls == []
 
 

@@ -146,7 +146,11 @@ def _read_master_cdf(skeletonfile: pathlib.Path, out_cdf: pathlib.Path) -> None:
 
 
 def _write_data_to_cdf(
-    out_cdf: pathlib.Path, buffer: dict[str, np.ndarray], *, logical_file_id: str
+    out_cdf: pathlib.Path,
+    buffer: dict[str, np.ndarray],
+    *,
+    logical_file_id: str,
+    global_attributes: dict[str, list[str]] | None = None,
 ) -> None:
     """
     Write data into a CDF file created by `_read_master_cdf`.
@@ -167,6 +171,9 @@ def _write_data_to_cdf(
         The raw values to write into each variable.
     logical_file_id : str
         The name of the final file without ``.cdf``.
+    global_attributes : dict of str to list of str, optional
+        The entries of other global attributes to replace, if the skeleton
+        has them.
     """
     cdf = pycdf.CDF(str(out_cdf))
     try:
@@ -175,6 +182,9 @@ def _write_data_to_cdf(
             cdf.attrs["Logical_file_id"][0] = logical_file_id
         if "Generation_date" in cdf.attrs:
             cdf.attrs["Generation_date"][0] = time.ctime()
+        for attribute, entries in (global_attributes or {}).items():
+            if attribute in cdf.attrs:
+                cdf.attrs[attribute] = entries
         for name, values in buffer.items():
             cdf.raw_var(name)[...] = values
     finally:

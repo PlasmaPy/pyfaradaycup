@@ -34,6 +34,7 @@ from pyfaradaycup.l2_to_l3._spp_swp_spc_write_l3_spci_cdf import (
     spp_swp_spc_write_l3_spci_cdf,
 )
 from pyfaradaycup.l2_to_l3.main import EXIT_FAILURE, EXIT_NO_DATA, l2_to_l3
+from pyfaradaycup.utils._cdf import ignore_chararray_deprecation
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -124,6 +125,7 @@ def _synthetic_ephemeris(epoch: np.ndarray, **_: object) -> Ephemeris:
         cmat_sunang=-cmat[:, 2, 0],
         carrvec=np.tile([0.0, 1e7, 1e7, 0.0, 0.0, 0.0], (n, 1)),
         state_hgi=state,
+        spks=("planets.bsp", "spacecraft.bsp"),
     )
 
 
@@ -181,6 +183,8 @@ def test_l2_to_l3_cli(
     )
     for metadata in (expected_metadata, actual_metadata):
         metadata["global_attributes"].pop("Generation_date", None)
+        # the list in the production file is out of date
+        metadata["global_attributes"].pop("Calibrations_used")
         for variable in metadata["variables"].values():
             if variable["rv"]:
                 # there are not as many records
@@ -195,6 +199,57 @@ def test_l2_to_l3_cli(
     assert "Wrote 33 spectra" in text
     # production releases are made with this correction
     assert "'ew_timedep_correct': True" in text
+
+
+def _calibrations(path: Path) -> list[str]:
+    """Return the entries of ``Calibrations_used``."""
+    with ignore_chararray_deprecation(), pycdf.CDF(str(path)) as cdf:
+        return [str(entry) for entry in cdf.attrs["Calibrations_used"]]
+
+
+L2_CALIBRATIONS = [
+    "psp_swp_spc_calfiles_sensorgainoffsets_20211124_v00",
+    "psp_swp_spc_calfiles_sensorgains_20171010_v00",
+    "psp_swp_spc_calfiles_sensorcrosstalk_20190210_v00",
+    "psp_swp_spc_calfiles_mvind2volt_20180801_v00",
+]
+
+
+@pytest.mark.parametrize(
+    "correction", [None, "ew_timedep_correct", "ns_timedep_correct"]
+)
+@pytest.mark.usefixtures("synthetic")
+def test_calibrations_used(tmp_path: Path, l2i: L2i, correction: str | None) -> None:
+    """The calibration files and ephemerides that were used are listed."""
+    options: dict[str, Any] = {} if correction is None else {correction: True}
+    path = spp_swp_spc_write_l3_spci_cdf(
+        l2i, l3dir=tmp_path, min_volt=7000.0, **options
+    )
+    history = [] if correction is None else ["psp_swp_spc_calfiles_crosstalk_history"]
+    assert _calibrations(path) == [
+        *L2_CALIBRATIONS,
+        "synthetic",
+        "psp_swp_spc_calfiles_effectiveAreaTable_v0",
+        *history,
+        "planets.bsp",
+        "spacecraft.bsp",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("file", "name"),
+    [
+        ("a/spp_swp_calfiles_spc_effectiveAreaTable_v1.idl", "effectiveAreaTable_v1"),
+        (
+            "spp_swp_spc_calfiles_spc_uvphithetalookup_20190819.idl",
+            "uvphithetalookup_20190819",
+        ),
+    ],
+)
+def test_calibration_name(file: str, name: str) -> None:
+    """Calibration files are named in the style of production files."""
+    assert writer._calibration_name(file) == f"psp_swp_spc_calfiles_{name}"
+    assert writer._calibration_name("my_table.idl") == "my_table"
 
 
 @pytest.mark.usefixtures("synthetic")
@@ -390,11 +445,22 @@ def test_l2_to_l3_matches_idl(  # ruff:ignore[PLR0913]
                 close = np.isclose(ours[both], theirs[both], rtol=RTOL, atol=0)
                 assert close.mean() > FRACTION, name
 
+    assert _calibrations(path) == [
+        *L2_CALIBRATIONS,
+        "psp_swp_spc_calfiles_uvphithetalookup_20190819",
+        "psp_swp_spc_calfiles_effectiveAreaTable_v0",
+        "psp_swp_spc_calfiles_crosstalk_history",
+        production_kernels["planetary_ephemeris"].name,
+        production_kernels["spacecraft_ephemeris"].name,
+    ]
+
     expected_metadata, actual_metadata = (
         cdf_metadata(str(file)) for file in (l3i_file, path)
     )
     for metadata in (expected_metadata, actual_metadata):
         metadata["global_attributes"].pop("Generation_date", None)
+        # the list in the production file is out of date
+        metadata["global_attributes"].pop("Calibrations_used")
     for key, value in expected_metadata.items():
         with pytest_check.check:
             assert actual_metadata[key] == value, key

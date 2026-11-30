@@ -84,6 +84,12 @@ class Ephemeris:
     (``stateHGI`` in IDL, which is in HCI in spite of its name).
     """
 
+    spks: tuple[str, ...] = ()
+    """
+    The names of the planetary and spacecraft ephemerides (SPKs), or none if
+    they are not known, as for a cache file from IDL.
+    """
+
 
 def _moc_dir(moc_dir: str | os.PathLike[str] | None) -> pathlib.Path:
     """
@@ -386,4 +392,5 @@ def spp_swp_spc_load_ephemeris_standardset(
         cmat_sunang=cmat_sunvec[:, 0],
         carrvec=_states(etgrid, "IAU_SUN"),
         state_hgi=_states(etgrid, "HCI"),
+        spks=tuple(kernel.name for kernel in kernels if kernel.suffix == ".bsp"),
     )
