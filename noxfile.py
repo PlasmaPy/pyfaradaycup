@@ -289,16 +289,18 @@ def zizmor(session: nox.Session) -> None:
     running this check locally may produce different results than
     running it in CI.
 
-    If no positional arguments are provided, safe fixes will be applied.
+    If no positional arguments are provided, safe fixes will be applied
+    when running locally. In CI, fixes are not applied, so that any
+    findings cause the session to fail.
+
     To perform unsafe fixes, run `nox -s zizmor -- --fix=unsafe-only`.
 
     Configuration file: .github/zizmor.yml
     """
     if RUNNING_ON_CI:
         session.log(ZIZMOR_TROUBLESHOOTING_MESSAGE)
-    options = ["--quiet"] if not RUNNING_ON_CI and not session.posargs else []
-    options.extend(session.posargs or ["--fix=safe"])
-    session.run("zizmor", ".github", *options)
+    default_options = [] if RUNNING_ON_CI else ["--quiet", "--fix=safe"]
+    session.run("zizmor", ".github", *(session.posargs or default_options))
 
 
 if __name__ == "__main__":
