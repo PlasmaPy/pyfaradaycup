@@ -22,10 +22,10 @@ classifiers = [
 ]
 dependencies = [
   "click>=8.1",
-  "numpy>=1.23.2",
+  "numpy>=2.1",
   "python-dateutil>=2.9",
   "rich>=13",
-  "scipy>=1.11.4",
+  "scipy>=1.14.1",
   "spacepy>=0.7",
   "spiceypy>=6",
 ]
