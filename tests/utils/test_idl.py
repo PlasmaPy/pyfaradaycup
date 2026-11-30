@@ -499,11 +499,27 @@ def test_fitcurve_wrong_shapes() -> None:
         )
 
 
+def test_fitcurve_singular(monkeypatch: pytest.MonkeyPatch) -> None:
+    """If the curvature matrix is singular, the step is rejected and the status is 1."""
+
+    def inv(_: np.ndarray) -> np.ndarray:
+        msg = "Singular matrix"
+        raise np.linalg.LinAlgError(msg)
+
+    monkeypatch.setattr(np.linalg, "inv", inv)
+    x = np.arange(5.0)
+    a = np.array([1.0, 0.5])
+    result = fitcurve(
+        x, 3 * x + 1, None, a, lambda x, a: a[0] * x + a[1], noderivative=True
+    )
+    assert result.status == 1
+    np.testing.assert_array_equal(result.a, a)
+
+
 def test_interpolate_nan() -> None:
-    """A NaN subscript gives NaN, and the other points are not affected."""
+    """A NaN subscript is taken as 0, as production L3i files show for IDL."""
     p = np.arange(6, dtype=np.float32).reshape(2, 3)
     result = interpolate(p, np.array([np.nan, 0.5]), np.array([1.0, np.nan]))
-    assert np.all(np.isnan(result))
-    result = interpolate(p, np.array([np.nan, 0.5]), np.array([1.0, 1.0]))
-    assert np.isnan(result[0])
-    assert result[1] == interpolate(p, np.array([0.5]), np.array([1.0]))[0]
+    np.testing.assert_array_equal(
+        result, interpolate(p, np.array([0.0, 0.5]), np.array([1.0, 0.0]))
+    )

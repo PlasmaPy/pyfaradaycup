@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
 from pyfaradaycup.l1_to_l2._spp_swp_spc_moments import DTOR
-from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import AngleTable
 from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angles import spp_swp_spc_get_angles
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import AngleTable
 
 MACH_INDEX = 12
 """The slice of the table for a Mach number of 10."""
@@ -121,49 +125,11 @@ def test_get_angles_cold_linear(angle_table: AngleTable, theta: float) -> None:
 # The tests below use a small synthetic table, so that they run without
 # the lookup table, which is not in the repository.
 
-SLOPE = np.float32(0.03125)
-"""The change in the ratios per degree at the largest Mach number, a power of 2."""
-
-SYNTHETIC_MACHNUMS = np.array([5.0, 10.0, 20.0], dtype=np.float32)
+SLOPE = 0.03125
+"""The change in the ratios per degree of the first slice of the synthetic table."""
 
 SYNTHETIC_RTOL = 1e-5
 """The tolerance for single precision rounding in the gradient correction."""
-
-
-def _synthetic_table(
-    *, max_phi: float = 5.0, max_theta: float = 6.0, nan_border: bool = True
-) -> AngleTable:
-    """
-    Return a table with ``u`` proportional to ``theta`` and ``v`` to ``phi``.
-
-    The ratios are ``SLOPE * angle / (m + 1)`` in slice ``m``, at a
-    resolution of 0.25°. As in the actual table, the ratios at the edges
-    are NaN, unless ``nan_border`` is false.
-    """
-    phi_1d = np.arange(-max_phi, max_phi + 0.25, 0.25, dtype=np.float32)
-    theta_1d = np.arange(-max_theta, max_theta + 0.25, 0.25, dtype=np.float32)
-    phi, theta = np.meshgrid(phi_1d, theta_1d, indexing="ij")
-    scale = SLOPE / np.arange(1, SYNTHETIC_MACHNUMS.size + 1, dtype=np.float32)
-    u = theta[:, :, np.newaxis] * scale
-    v = phi[:, :, np.newaxis] * scale
-    if nan_border:
-        for ratio in (u, v):
-            ratio[[0, -1], :] = np.nan
-            ratio[:, [0, -1]] = np.nan
-    return AngleTable(
-        u=u,
-        v=v,
-        phi=phi,
-        theta=theta,
-        machnum=SYNTHETIC_MACHNUMS,
-        file=Path("synthetic.idl"),
-    )
-
-
-@pytest.fixture
-def synthetic_table() -> AngleTable:
-    """Return a small table whose ratios are proportional to the angles."""
-    return _synthetic_table()
 
 
 def test_synthetic_at_node(synthetic_table: AngleTable) -> None:
@@ -190,7 +156,7 @@ def test_synthetic_between_nodes(
     exact, in the slice at or below the Mach number.
     """
     phi, theta = 1.6, -2.95
-    scale = float(SLOPE) / (m + 1)
+    scale = SLOPE / (m + 1)
     angles = spp_swp_spc_get_angles(
         us=np.array([theta * scale]),
         vs=np.array([phi * scale]),
@@ -279,9 +245,11 @@ def test_synthetic_crosstalk_factors(synthetic_table: AngleTable) -> None:
     assert angles.theta[0] == np.float32(-3.0) * DTOR
 
 
-def test_synthetic_angles_beyond_90() -> None:
+def test_synthetic_angles_beyond_90(
+    make_angle_table: Callable[..., AngleTable],
+) -> None:
     """Angles of more than 90° become NaN, if the field of view includes them."""
-    table = _synthetic_table(max_phi=92.0, max_theta=92.0)
+    table = make_angle_table(max_phi=92.0, max_theta=92.0)
     phi_i, zero_j = _node(table, 91.0, 0.0)
     zero_i, theta_j = _node(table, 0.0, 91.0)
     angles = spp_swp_spc_get_angles(
@@ -295,21 +263,23 @@ def test_synthetic_angles_beyond_90() -> None:
     np.testing.assert_array_equal(np.isnan(angles.theta), [False, True])
 
 
-def test_synthetic_upper_edge_raises() -> None:
+def test_synthetic_upper_edge_raises(
+    make_angle_table: Callable[..., AngleTable],
+) -> None:
     """If the closest cell is on the upper edge, its gradient is out of range."""
-    table = _synthetic_table(nan_border=False)
+    table = make_angle_table(nan_border=False)
     with pytest.raises(IndexError, match="out of bounds"):
         spp_swp_spc_get_angles(
             us=np.array([0.0]), vs=np.array([1.0]), machnum=10.0, table=table
         )
 
 
-def test_synthetic_lower_edge() -> None:
+def test_synthetic_lower_edge(make_angle_table: Callable[..., AngleTable]) -> None:
     """
     If the closest cell is on the lower edge, its gradient uses the last
     element, as a scalar subscript of -1 does in IDL 8 or later.
     """
-    table = _synthetic_table(nan_border=False)
+    table = make_angle_table(nan_border=False)
     offset = 0.1
     phi = table.phi[0, 0] - offset
     angles = spp_swp_spc_get_angles(

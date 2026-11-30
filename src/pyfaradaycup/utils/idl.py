@@ -472,8 +472,8 @@ def _interpolation_weights(
     each coordinate, after clamping the coordinates to ``[0, size - 1]``.
     """
     coordinate = np.clip(np.asarray(coordinate, dtype=dtype), 0, size - 1)
-    # NaN subscripts get index 0 here, and a NaN fraction, so the result is NaN
-    index = np.minimum(np.floor(np.nan_to_num(coordinate)).astype(np.intp), size - 2)
+    coordinate = np.nan_to_num(coordinate, nan=0.0)
+    index = np.minimum(np.floor(coordinate).astype(np.intp), size - 2)
     return index, coordinate - index.astype(dtype)
 
 
@@ -521,7 +521,9 @@ def interpolate(
 
     Notes
     -----
-    A NaN subscript gives NaN, which NV5 does not document for IDL.
+    A NaN subscript is taken as 0. NV5 does not document this for IDL, but
+    the densities of the L3i file made in production for 2026-08-03 show
+    it, for spectra without a flow angle.
 
     IDL's ``/GRID``, ``CUBIC``, and ``MISSING`` are not ported. The order
     in which IDL does the arithmetic is not documented, so results in
@@ -551,6 +553,14 @@ def interpolate(
     return (one - fy) * ((one - fx) * p[i, j] + fx * p[i + 1, j]) + fy * (
         (one - fx) * p[i, j + 1] + fx * p[i + 1, j + 1]
     )
+
+
+def _invert(array: np.ndarray) -> np.ndarray:
+    """Invert a matrix, or return NaNs if it is exactly singular."""
+    try:
+        return np.linalg.inv(array)
+    except np.linalg.LinAlgError:
+        return np.full_like(array, np.nan)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -671,7 +681,7 @@ class _CurveFit:
         for lambda_count in itertools.count(1):
             array = alpha / c
             np.fill_diagonal(array, np.diag(array) * (1.0 + flambda))
-            array = 1.0 / array if array.size == 1 else np.linalg.inv(array)
+            array = 1.0 / array if array.size == 1 else _invert(array)
             b = a.copy()
             b[self.iparam] = a[self.iparam] + (array / c) @ beta
             yfit = self.evaluate(b)
@@ -756,9 +766,6 @@ def fitcurve(  # ruff:ignore[PLR0913]
         If no parameter is fitted, if there are not more values than
         fitted parameters, or if ``function`` returns arrays of the wrong
         size.
-    numpy.linalg.LinAlgError
-        If the curvature matrix is singular. IDL's ``INVERT`` prints a
-        message and returns a result instead.
 
     See Also
     --------
@@ -782,6 +789,11 @@ def fitcurve(  # ruff:ignore[PLR0913]
     - When chi-squared is not finite, or still not lower after 31 tries
       of the damping, the step is rejected, the parameters of the
       previous iteration are kept, and the status is 1.
+    - A curvature matrix that is exactly singular does not stop the fit.
+      IDL's ``INVERT`` then returns a result that is not valid, which NV5
+      does not describe. Here it is NaN, so the step is rejected and the
+      status is 1. Whether a nearly singular matrix is found to be exactly
+      singular depends on rounding.
     - When chi-squared is below ``sum(abs(y)) / 1e7`` before a step, the
       fit stops without changing the parameters, and ``iter`` is one less
       than the iteration it stopped in, so 0 if the initial parameters

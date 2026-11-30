@@ -187,10 +187,12 @@ def spp_swp_spc_get_effective_area(  # ruff:ignore[PLR0913]
       is limited to the largest Mach number, rather than to the last
       subscript, so it is not limited; `~pyfaradaycup.utils.idl.interpolate`
       then moves it to the edge of the table.
-    - IDL's ``<`` operator ignores a NaN operand, so in the warm plasma
-      case a NaN angle is taken as 90°, and a NaN Mach number as the
-      largest one; the area is then that at the edge of the table, rather
-      than NaN.
+    - In the warm plasma case, a NaN angle gives the area in the first row
+      of the table, at normal incidence, rather than NaN. The L3i file made
+      in production for 2026-08-03 shows this. It implies that NaN stays
+      NaN in ``alpha_targ/!dtor < 90.``, unlike in other uses of ``<`` and
+      ``>``, and that ``INTERPOLATE`` takes a NaN subscript as 0. A NaN
+      Mach number is assumed to be handled in the same way.
 
     The structures with ``dat`` and ``units`` that IDL accepts are
     replaced by the ``units`` argument. The ``nometa`` keyword, a missing
@@ -231,16 +233,16 @@ def spp_swp_spc_get_effective_area(  # ruff:ignore[PLR0913]
 
         mach = np.asarray(machnum)
         mach_targ = mach + 0 * phi if mach.size == 1 else mach
-        # IDL's < operator ignores a NaN operand, like numpy.fmin, so a
-        # NaN angle or Mach number becomes the limit
-        minterp = np.fmin(
+        # a NaN angle or Mach number stays NaN, unlike with numpy.fmin, and
+        # is then the first subscript
+        minterp = np.minimum(
             interpol(np.arange(machnums.size, dtype=np.float32), machnums, mach_targ),
             machnums.max(),
         )
         ainterp = interpol(
             np.arange(alpha_table.size, dtype=np.float32),
             alpha_table,
-            np.fmin(alpha_targ / DTOR, np.float32(90)),
+            np.minimum(alpha_targ / DTOR, np.float32(90)),
         )
         area_mm2 = interpolate(ea, ainterp, minterp)
     return EffectiveArea(
