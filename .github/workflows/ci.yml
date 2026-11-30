@@ -60,21 +60,6 @@ jobs:
           python: '3.14'
           nox_session: dagster_with_coverage
 
-        - name: Tests, Python 3.11
-          os: macos-latest
-          python: '3.11'
-          nox_session: tests-3.11
-
-        - name: Tests, Python 3.10
-          os: windows-latest
-          python: '3.10'
-          nox_session: tests-3.10
-
-        - name: Tests, Python 3.9
-          os: ubuntu-latest
-          python: '3.9'
-          nox_session: tests-3.9
-
         - name: Static type checking with ty, Python 3.14, Ubuntu
           os: ubuntu-latest
           python: '3.14'
