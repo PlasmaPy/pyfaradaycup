@@ -4,9 +4,10 @@ from __future__ import annotations
 
 __all__ = ["SPLITS", "spp_swp_spc_split_l2cdf_by_mode"]
 
+import dataclasses
 import logging
 import pathlib
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 import numpy as np
 from spacepy import pycdf
@@ -19,7 +20,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class _Split(NamedTuple):
+@dataclasses.dataclass(frozen=True)
+class _Split:
     """A file that the L2 file is split into."""
 
     suffix: str

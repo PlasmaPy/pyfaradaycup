@@ -42,8 +42,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   Also document what a full scan sequence of windows is (#155).
 - [ ] **Decide whether to implement the `sw_spc_doublewidth` argument of `spp_swp_spc_flagfullscanwindows`, or remove it** (#155).
 - [ ] **Remove other unused arguments that were ported from IDL**, such as `it` of `spp_swp_spc_sincosgain2curr` (#155).
-- [ ] **Check whether any time in the crosstalk history equals one of the hard-coded coupling transitions.**
-  If so, the order of their correction factors depends on how IDL's unstable `sort` orders ties (#157).
 - [ ] **Decide what `_max_dim2` in `spp_swp_spc_moments` should return for a row that is all NaN.**
   It returns column 0, as IDL does; NaN would raise an `IndexError` later, which may be better (#157).
 - [ ] **Investigate whether `make_temp_cdfskeleton` needs to round floating-point attributes to the `FORMAT` of each variable.**
@@ -69,7 +67,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
 - [ ] **Remove the need for skeleton CDF files (#154)**, including in `make_temp_cdfskeleton`, which `cdf_subset` and `cdf_operate_on` use (#158).
 - [ ] **Decide whether to replace fill values with NaN**, such as `-99999` in the spectra, `-9999.` in `spp_swp_spc_hvpsthermalcorrection`, and the cycle number 0 for samples that are not in a cycle.
   Be cautious about whether this could cause problems downstream (#155, #157, #158).
-- [ ] **Decide whether to port the other capabilities of `spp_swp_spc_get_effective_area`**: angles in degrees, the warm plasma (Mach number) method, and the analytic approximation (#157).
 - [ ] **Consider how prefixes of file names, such as `spp_swp_spc_l2_`, should be handled, to support other missions** (#157).
 
 ## Names, documentation, and units
@@ -87,7 +84,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   - what a coupling or decoupling transition is, and how the sensor plates A, B, C, and D relate to coupling coefficients such as `bc` (#157), and
   - the placeholder uncertainties in `spp_swp_spc_spectra_to_l2cdf`, and whether they are specific to the instrument or mission (#157).
 - [ ] **Write the equations in docstrings with LaTeX, and add references to the bibliography**, such as for Hastings' approximation (#157).
-- [ ] **Move the description of where the HVPS thermal model came from into a comment in the source code**, rather than the docstring of `spp_swp_spc_hvpsthermalcorrection` (#155).
 - [ ] **Decide whether to use `astropy.units`**, such as `Quantity` objects for the effective area and flow angles (#157).
 - [ ] **Use `datetime` or `astropy.time` rather than functions ported from IDL for dates and times**, such as in `spp_swp_spc_config_and_hsk_lookup` (#155).
 - [ ] **Address the `DTZ001` findings from ruff**, where naive `datetime.datetime` objects are used as UTC times (#157).
@@ -98,7 +94,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
 - [ ] **Move helpers that are shared into `pyfaradaycup.utils`**, such as `_last_match` and `_read_lowercase` in `spp_swp_spc_config_and_hsk_lookup` (#155) and `_indgen_increment` in `spp_swp_spc_ivt_to_spectra` (#157).
 - [ ] **Split `spp_swp_spc_spectra_to_l2cdf` into smaller functions** (#157).
 - [ ] **Find a cleaner way than `_find_variable` in `cdf_to_survey` to match variable names that differ in case** (#158).
-- [ ] **Make `_Split` in `spp_swp_spc_split_l2cdf_by_mode` a dataclass** (#158).
 - [ ] **Represent electron and ion modes with names, such as `"electron"` and `"ion"`, rather than 1 and 0** (#157).
 - [ ] **Consider using parameter objects rather than functions with many arguments** (#159).
 
@@ -109,7 +104,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   The tests now require the files to be exactly the same, so that any difference from IDL is an intentional decision; nonzero tolerances would make them less strict (#158).
 - [ ] **Add tests with data from between different coupling and decoupling transitions** (#157).
 - [ ] **Check that the tests of `hsk_only` and `sci_only` are good enough** (#159).
-- [ ] **Avoid hard-coding the number of skeleton files in `tests/test_cdf_description.py`** (#157).
 
 ## Command line tool and pipeline
 

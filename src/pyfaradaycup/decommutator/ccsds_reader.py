@@ -105,99 +105,11 @@ def _choose_file(path: str | os.PathLike[str]) -> str:
     return path
 
 
-def _wrapper_status(
-    path: str | os.PathLike[str],
-    *,
-    gzip: bool = False,
-    spconly: bool = False,
-) -> dict[str, list[int]]:
-    """
-    Read CCSDS headers from SWEM wrapper packets and the packets inside them.
-
-    Parameters
-    ----------
-    path : str or path-like
-        Path to the CCSDS file to read.
-
-    gzip : bool, optional
-        If `True`, read the file as gzip-compressed.
-
-    spconly : bool, optional
-        If `True`, only match SPC instrument APIDs (0x351-0x354, 0x35E,
-        0x35F). If `False`, match any instrument APID from 0x351 to 0x39F.
-
-    Returns
-    -------
-    dict of str to list
-        Header values for each matched packet pair. The keys are
-        ``"wrap_met"``, ``"wrap_apid"``, and ``"wrap_seq"`` for the
-        wrapper packet, and ``"data_met"``, ``"data_apid"``, and
-        ``"data_seq"`` for the instrument packet inside it. MET is the
-        mission elapsed time and seq is the CCSDS sequence count. If no
-        packets are found, each list is empty.
-
-    Notes
-    -----
-    Packets are found by searching the raw bytes for a SWEM wrapper
-    header (APIDs 0x348-0x350) followed by an instrument header. Only
-    the headers are decoded, not the packet data.
-    """
-    # make sure the file can be read
-    path = _choose_file(path)
-
-    # convert file to a hex string
-    bytestr = _file2bytestr(path, gzip=gzip)
-
-    # define the apids that are ok
-    wrapper_apids = range(0x348, 0x351)
-    if spconly:  # ruff:ignore[SIM108]
-        ok_apids = [0x351, 0x352, 0x353, 0x354, 0x35E, 0x35F]
-    else:
-        ok_apids = range(0x351, 0x3A0, 1)
-
-    # create a dictionary that we can store data in
-    data = {
-        "wrap_met": [],
-        "wrap_apid": [],
-        "data_met": [],
-        "data_apid": [],
-        "wrap_seq": [],
-        "data_seq": [],
-    }
-
-    # Define a pattern that will match a SWEM wrapper header and an SPC instrument header
-    pattern = struct.pack("1B", 0x0B)
-    pattern += b"["
-    for wrap_ap in wrapper_apids:  # allowable wrapper apids
-        pattern += struct.pack("1B", wrap_ap & 255)
-    pattern += b"]"
-    pattern += b"." * 10
-    pattern += struct.pack("1B", 0x0B)
-    pattern += b"["
-    for inst_ap in ok_apids:  # allowable SPC instrument apids
-        pattern += struct.pack("1B", inst_ap & 255)
-    pattern += b"]"
-
-    # Find all occurrences of the beginning of a packet
-    pkt_inds = np.array(
-        [(m.start(0), m.end(0)) for m in re.finditer(pattern, bytestr, re.DOTALL)]
-    )
-    if pkt_inds.size == 0:
-        return data
-    pkt_starts = pkt_inds[:, 0]
-
-    # Loop through each packet beginning and decommutate it
-    for i_pointer, pointer in enumerate(pkt_starts):  # ruff:ignore[B007]
-        wrap_cchead = _parse_ccsds_head(bytestr[pointer : pointer + 10])
-        data_cchead = _parse_ccsds_head(bytestr[pointer + 12 : pointer + 22])
-        data["wrap_met"].append(wrap_cchead["CCSDS_MET"])
-        data["wrap_apid"].append(wrap_cchead["CCSDS_ApID"])
-        data["wrap_seq"].append(wrap_cchead["CCSDS_SeqCnt"])
-        data["data_met"].append(data_cchead["CCSDS_MET"])
-        data["data_apid"].append(data_cchead["CCSDS_ApID"])
-        data["data_seq"].append(data_cchead["CCSDS_SeqCnt"])
-
-    return data
+# The unused function _wrapper_status was removed in PR #214. It searched
+# the bytes of a CCSDS file for SWEM wrapper packets (APIDs 0x348-0x350)
+# followed by an instrument packet, and returned the mission elapsed time,
+# APID, and sequence count from the headers of both packets of each pair,
+# without decoding the packet data.
 
 
 def _read_file(

@@ -330,6 +330,18 @@ def test_pfc_decommutator_l0file_option_removed(tmp_path: Path) -> None:
     assert not list(tmp_path.glob("*.log"))
 
 
+@pytest.mark.parametrize("apid", ["352x", "xyz", "", "0x", "3.5"])
+def test_pfc_decommutator_apid_not_hexadecimal(tmp_path: Path, apid: str) -> None:
+    """Test that an --apid that is not hexadecimal is a usage error."""
+    result = CliRunner().invoke(
+        pfc_decommutator,
+        [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", f"--apid={apid}", str(l0file)],
+    )
+    assert result.exit_code == click.UsageError.exit_code
+    assert "is not a hexadecimal integer" in result.output
+    assert not list(tmp_path.iterdir())
+
+
 def test_warn_about_ineffective_options(caplog: pytest.LogCaptureFixture) -> None:
     """Test that options with no effect are logged as warnings."""
     with caplog.at_level(logging.WARNING, logger="pyfaradaycup"):
@@ -760,6 +772,20 @@ def test_l0_to_l05_unloads_kernels_after_error(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352)
     assert _loaded_kernels() == before
+
+
+def test_l0_to_l05_existing_cdf_is_unchanged(tmp_path: Path) -> None:
+    """
+    Test that an existing CDF is not changed, and nothing else is left in
+    its directory, when FileExistsError is raised without overwrite.
+    """
+    (l1path,) = l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352).cdf_files.values()
+    contents = b"not the CDF that would be written"
+    l1path.write_bytes(contents)
+    with pytest.raises(FileExistsError):
+        l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352)
+    assert l1path.read_bytes() == contents
+    assert list(l1path.parent.iterdir()) == [l1path]
 
 
 def test_l0_to_l05_keeps_kernels_loaded_by_caller(tmp_path: Path) -> None:
