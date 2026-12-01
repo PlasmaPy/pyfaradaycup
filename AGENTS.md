@@ -31,10 +31,23 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
   writes the L3i file, and `_spp_swp_spc_get1rdf` analyzes one spectrum.
 - `main` defines the `l2_to_l3` command line tool.
 - `README.md` lists the differences from IDL, the comparison with a file
-  made in production, possible bugs in the IDL code, and the remaining
-  tasks. Update it when the code changes.
+  made in production, and possible bugs in the IDL code, and `TODO.md`
+  lists the remaining tasks. Update them when the code changes.
 - The results of some fits depend on rounding, so they can differ between
   platforms and versions of NumPy.
+
+## Tracking tasks
+
+- Keep track of short-term tasks in the `TODO.md` file of the directory
+  that they are about (for example, `src/pyfaradaycup/l1_to_l2/TODO.md`).
+  Create the file if it does not exist, and link to it from the
+  `README.md` in the same directory if there is one.
+- Use `README.md` to describe the code and how it behaves, rather than to
+  list tasks.
+- Write each new task as a Markdown checkbox (`- [ ]`) that says what to do,
+  and mark it with ⚠️ if it would change numerical results.
+- Remove a task from `TODO.md` in the same pull request that finishes it,
+  and describe the resulting behavior in `README.md` if needed.
 
 ## Development
 
