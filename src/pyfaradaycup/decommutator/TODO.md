@@ -156,8 +156,6 @@ Most of these can be tested with `monkeypatch`, without new data files.
 
 ### Code that may not be needed
 
-- [ ] **Remove `_wrapper_status`, or test it if it is meant to be used.**
-  `_wrapper_status` in `ccsds_reader.py` is not called anywhere.
 - [ ] **Test `_cdf351_353_354` with an unsupported APID if it becomes public.**
   `_cdf351_353_354` raises `UnboundLocalError` for an APID other than 0x351, 0x353, or 0x354.
   `l0_to_l05` never calls it with another APID, so a test is not needed until then.
