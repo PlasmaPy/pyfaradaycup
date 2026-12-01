@@ -62,6 +62,9 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
   - `nox -s zizmor`: find security issues in GitHub workflows
 - Run both `nox -s tests-3.13` and `nox -s tests-3.14` when changing Python functionality.
 - Lint files with `uvx prek --quiet`.
+- If only `.md` files are changed, lint them, but skip all other checks (such
+  as tests, type checking, and documentation builds) before creating a pull
+  request.
 
 ## Python compatibility
 
