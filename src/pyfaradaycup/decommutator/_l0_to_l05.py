@@ -708,8 +708,10 @@ def _cdf35e_35f(cdf: pycdf.CDF, dat: dict[str, list]) -> None:  # ruff:ignore[C9
     Raises
     ------
     RuntimeError
-        If a variable cannot be written to the CDF, such as when the
-        data has the wrong shape or type for that variable.
+        If ``"Epoch"`` cannot be calculated because ``dat`` has none of
+        the expected MET fields, or if a variable cannot be written to
+        the CDF, such as when the data has the wrong shape or type for
+        that variable.
 
     Notes
     -----
@@ -719,7 +721,6 @@ def _cdf35e_35f(cdf: pycdf.CDF, dat: dict[str, list]) -> None:  # ruff:ignore[C9
     ``"Epoch"`` (nanoseconds past J2000) is calculated from whichever
     MET fields ``dat`` contains: ``"CCSDS_MET"`` for SPC packets, or
     one of several ``*_TPSH_MET_SEC`` fields for spacecraft packets.
-    If none are found, an error is logged and nothing is written.
     ``"Epoch"`` is also added to ``dat``.
 
     Each variable in the CDF is filled from the matching key in
@@ -762,8 +763,8 @@ def _cdf35e_35f(cdf: pycdf.CDF, dat: dict[str, list]) -> None:  # ruff:ignore[C9
         )
 
     else:
-        logger.error("Could not create the Epoch variable")
-        return
+        msg = "Could not calculate Epoch, because no known MET field was found"
+        raise RuntimeError(msg)
 
     # Fill in values for each variable
     keys = cdf.keys()

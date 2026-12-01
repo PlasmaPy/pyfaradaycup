@@ -118,9 +118,6 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 
 ### Failures that are logged but not reported
 
-- [ ] **Decide what should happen when `_cdf35e_35f` cannot calculate `Epoch`.**
-  If none of the expected MET fields are present, `_cdf35e_35f` logs an error and returns without writing any data.
-  `l0_to_l05` then reports the CDF file as written, and the APID is not included in `failures`.
 - [ ] **Decide what should happen when the CDF skeleton has a variable that the data does not.**
   `_cdf351_353_354` raises `RuntimeError`, but `_cdf352` only logs a warning.
   A test for each function would show whether this difference is intended.
