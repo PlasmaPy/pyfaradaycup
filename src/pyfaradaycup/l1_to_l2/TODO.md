@@ -109,7 +109,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   The tests now require the files to be exactly the same, so that any difference from IDL is an intentional decision; nonzero tolerances would make them less strict (#158).
 - [ ] **Add tests with data from between different coupling and decoupling transitions** (#157).
 - [ ] **Check that the tests of `hsk_only` and `sci_only` are good enough** (#159).
-- [ ] **Avoid hard-coding the number of skeleton files in `tests/test_cdf_description.py`** (#157).
 
 ## Command line tool and pipeline
 
