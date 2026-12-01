@@ -686,6 +686,50 @@ def _loaded_kernels() -> list[str]:
     return [spiceypy.kdata(i, "ALL")[0] for i in range(spiceypy.ktotal("ALL"))]
 
 
+@pytest.mark.parametrize(
+    ("kernel", "message"),
+    [
+        ("tls", "Could not load leap second kernel"),
+        ("sclk", "Could not load SCLK kernel"),
+    ],
+)
+def test_l0_to_l05_kernel_cannot_be_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kernel: str, message: str
+) -> None:
+    """Test that a SPICE kernel that cannot be loaded raises RuntimeError."""
+    get_newest_kernel = _l0_to_l05._get_newest_kernel
+    missing = tmp_path / "missing_kernel"
+
+    def newest_kernel(**kwargs: bool) -> str:
+        return str(missing) if kwargs.get(kernel) else get_newest_kernel(**kwargs)
+
+    monkeypatch.setattr(_l0_to_l05, "_get_newest_kernel", newest_kernel)
+    before = _loaded_kernels()
+    with pytest.raises(RuntimeError, match=message):
+        l0_to_l05(l0file, l05dir=tmp_path / "l05")
+    assert _loaded_kernels() == before
+    assert not (tmp_path / "l05").exists()
+
+
+@pytest.mark.parametrize("kernel", ["tls", "sclk"])
+def test_get_newest_kernel_no_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kernel: str
+) -> None:
+    """Test that a kernel with no matching files raises RuntimeError."""
+    monkeypatch.setattr(_l0_to_l05, "data_dir", tmp_path)
+    with pytest.raises(RuntimeError, match="Could not find any kernel files"):
+        _l0_to_l05._get_newest_kernel(**{kernel: True})
+    with pytest.raises(RuntimeError, match="Could not find any kernel files"):
+        l0_to_l05(l0file, l05dir=tmp_path / "l05")
+
+
+@pytest.mark.parametrize("both", [True, False])
+def test_get_newest_kernel_needs_exactly_one(*, both: bool) -> None:
+    """Test that choosing both or neither of the kernels raises RuntimeError."""
+    with pytest.raises(RuntimeError, match="exactly one of tls or sclk"):
+        _l0_to_l05._get_newest_kernel(tls=both, sclk=both)
+
+
 def test_l0_to_l05_unloads_kernels(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

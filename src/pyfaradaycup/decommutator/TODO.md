@@ -130,7 +130,6 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 Most of these can be tested with `monkeypatch`, without new data files.
 
 - [ ] **Test that an L0.5 CDF file that already exists without `overwrite`** raises `FileExistsError` and leaves the file unchanged.
-- [ ] **Test that a leap second or SCLK kernel that is missing or cannot be loaded** raises `RuntimeError`.
 - [ ] **Test that a CDF file that cannot be created** is recorded in `failures`, and that the remaining APIDs are still converted.
   The case of a CDF file that cannot be filled is already tested.
 - [ ] **Test that APID 0x07B, an APID with no packets, and an APID other than the one requested with `apidreq`** are each skipped.
@@ -140,8 +139,6 @@ Most of these can be tested with `monkeypatch`, without new data files.
 - [ ] **Test that a gzip-compressed L0 file (`--gzip`) gives the same CDF files** as the uncompressed file.
 - [ ] **Test that a compressed PTP file name** (such as `*.ptp.gz`) gives CDF file names without `.ptp` in them.
   `l0_to_l05` removes a second extension only when the first one leaves a name ending in `ptp`.
-- [ ] **Test that `_get_layout` raises `RuntimeError`** for a line in `sweap_tlm.blk` that cannot be parsed, and returns `None` for an APID that is not in the file.
-- [ ] **Test that `_get_newest_kernel` raises `RuntimeError`** when no kernel files match, and when both or neither of `tls` and `sclk` are `True`.
 
 ### Command line options
 
