@@ -833,6 +833,26 @@ def test_l0_to_l05_deletes_cdf_that_could_not_be_filled(
     assert retry.cdf_files == {0x352: l1path}
 
 
+def test_l0_to_l05_epoch_cannot_be_calculated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that housekeeping data without a known MET field is recorded as
+    a failure, and that no CDF is written for it.
+    """
+    l0data = {0x35E: {"UNKNOWN_MET": [1, 2, 3]}}
+    monkeypatch.setattr(_l0_to_l05, "_read_file", lambda **_: l0data)
+    result = l0_to_l05(l0file, l05dir=tmp_path)
+
+    assert "Could not calculate Epoch" in result.failures[0x35E]
+    assert not result.succeeded
+    assert not result.cdf_files
+    assert list((tmp_path / "APID35E").iterdir()) == []
+
+    with pytest.raises(DecommutationError):
+        l0_to_l05(l0file, l05dir=tmp_path, raise_on_failure=True)
+
+
 def test_l0_to_l05_close_error_keeps_fill_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

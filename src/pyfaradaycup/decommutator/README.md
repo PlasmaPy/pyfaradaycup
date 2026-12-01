@@ -19,6 +19,7 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than `p
 
 - `pfc_decommutator` is a thin wrapper, and the checks that matter are in `l0_to_l05`.
   Keep it that way when adding options.
+- If an APID cannot be converted, such as when `Epoch` cannot be calculated for housekeeping packets because they have no known MET field, no CDF is written for it, and the reason is recorded in `failures` of the `DecommutationResult`.
 - `DecommutationResult.to_metadata` returns the result in a form that can be used as the metadata of an asset materialization.
 - `tests/decommutator/test_dagster.py` converts an L0 file in an asset, and runs only in `nox -s dagster_with_coverage`.
 
