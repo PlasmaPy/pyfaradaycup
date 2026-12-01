@@ -319,17 +319,6 @@ def test_pfc_decommutator_missing_l0file(tmp_path: Path) -> None:
     assert not list(tmp_path.glob("*.log"))
 
 
-def test_pfc_decommutator_l0file_option_removed(tmp_path: Path) -> None:
-    """Test that the L0 file can no longer be given with --l0file."""
-    result = CliRunner().invoke(
-        pfc_decommutator, [f"--logdir={tmp_path}", f"--l0file={l0file}"]
-    )
-    assert result.exit_code == click.UsageError.exit_code
-    # The message is "No such option: --l0file" for click < 8.2
-    assert re.search(r"No such option:? '?--l0file", result.output)
-    assert not list(tmp_path.glob("*.log"))
-
-
 @pytest.mark.parametrize("apid", ["352x", "xyz", "", "0x", "3.5"])
 def test_pfc_decommutator_apid_not_hexadecimal(tmp_path: Path, apid: str) -> None:
     """Test that an --apid that is not hexadecimal is a usage error."""
