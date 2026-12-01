@@ -173,7 +173,7 @@ Behaviors of IDL that are reproduced:
 - Cells beyond the 80° field of view are excluded by adding NaN to their residuals, and of equal residuals, the first in IDL's order of elements is used.
 - The off table flag compares the ratios with the range of the slice, skipping NaNs.
 
-At Mach 100 and small angles, the table agrees with the cold linear approximation `theta = u / 0.035` degrees of the L1 to L2 step to 1%.
+At Mach 100 and `theta` of 1°, 2°, and 3° (with `phi` of 0), the table agrees with the cold linear approximation `theta = u / 0.035` degrees of the L1 to L2 step to 1%.
 
 ### Effective area (`spp_swp_spc_get_effective_area`)
 

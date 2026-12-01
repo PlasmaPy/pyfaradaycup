@@ -44,10 +44,6 @@ def test_angle_table_idl_order(angle_table: AngleTable, angle_table_file: Path) 
     assert angle_table.u[i, j, m] == raw["U"][m, j, i]
     assert angle_table.u[i, j, m] != angle_table.u[j, i, m]
     assert angle_table.phi[i, j] == raw["PHI"][j, i]
-    # a one-dimensional IDL subscript follows Fortran order
-    loc = i + j * angle_table.phi.shape[0]
-    idl_subscripts = np.unravel_index(loc, angle_table.phi.shape, order="F")
-    assert angle_table.phi[idl_subscripts] == angle_table.phi[i, j]
 
 
 def test_angle_table_angles(angle_table: AngleTable) -> None:
@@ -59,6 +55,30 @@ def test_angle_table_angles(angle_table: AngleTable) -> None:
     assert np.all(angle_table.theta == angle_table.theta[:1, :])
     assert np.all(np.diff(angle_table.phi[:, 0]) > 0)
     assert np.all(np.diff(angle_table.theta[0, :]) > 0)
+
+
+def test_angle_table_nan_at_edges(angle_table: AngleTable) -> None:
+    """The ratios of the table are NaN on its edges, so no lookup uses an edge cell."""
+    for m in range(angle_table.machnum.size):
+        u = angle_table.u[:, :, m]
+        assert not np.isfinite(u[[0, -1], :]).any()
+        assert not np.isfinite(u[:, [0, -1]]).any()
+
+
+COLD_LINEAR_RTOL = 0.01
+"""
+The agreement of the table with the cold linear approximation of the L1 to
+L2 step, ``theta = u / 0.035`` degrees, for 1°, 2°, and 3° at Mach 100.
+"""
+
+
+@pytest.mark.parametrize("theta", [1.0, 2.0, 3.0])
+def test_angle_table_cold_linear(angle_table: AngleTable, theta: float) -> None:
+    """At Mach 100, the table agrees with the cold linear approximation at a few angles."""
+    i = int(np.flatnonzero(angle_table.phi[:, 0] == 0)[0])
+    j = int(np.flatnonzero(angle_table.theta[0, :] == theta)[0])
+    u = angle_table.u[i, j, -1]
+    np.testing.assert_allclose(u / 0.035, theta, rtol=COLD_LINEAR_RTOL)
 
 
 def test_angle_table_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
