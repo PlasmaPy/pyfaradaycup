@@ -68,13 +68,13 @@ def test_angle_table_nan_at_edges(angle_table: AngleTable) -> None:
 COLD_LINEAR_RTOL = 0.01
 """
 The agreement of the table with the cold linear approximation of the L1 to
-L2 step, ``theta = u / 0.035`` degrees, for small angles at Mach 100.
+L2 step, ``theta = u / 0.035`` degrees, for 1°, 2°, and 3° at Mach 100.
 """
 
 
 @pytest.mark.parametrize("theta", [1.0, 2.0, 3.0])
 def test_angle_table_cold_linear(angle_table: AngleTable, theta: float) -> None:
-    """At a high Mach number and small angles, the table agrees with the cold linear approximation."""
+    """At Mach 100, the table agrees with the cold linear approximation at a few angles."""
     i = int(np.flatnonzero(angle_table.phi[:, 0] == 0)[0])
     j = int(np.flatnonzero(angle_table.theta[0, :] == theta)[0])
     u = angle_table.u[i, j, -1]
