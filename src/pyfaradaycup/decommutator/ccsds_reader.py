@@ -615,7 +615,7 @@ def _parse_pkt(  # ruff:ignore[C901, PLR0912]
 
     # Convert to a bit string
     bytearr = struct.unpack("B" * len(bytestr), bytestr)
-    str_bin = "".join([bin(i)[2:].zfill(8) for i in bytearr])  # ruff:ignore[FURB116]
+    str_bin = f"{int.from_bytes(bytestr):0{8 * len(bytestr)}b}"
 
     # For SWEAP packets, we just have each mnemonic listed and each bit length
     # So we have to step through them in order
