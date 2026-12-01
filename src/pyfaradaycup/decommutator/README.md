@@ -3,8 +3,8 @@
 This directory contains the code that converts Parker Solar Probe SPC L0 files into L0.5 CDF files.
 For historical reasons, the output files are named `*_L1.cdf`.
 
-- `main.py` defines the `pfc_decommutator` command line tool.
-- `_l0_to_l05.py` defines `l0_to_l05`, which does the conversion for one L0 file.
+- `main.py` defines the `l0_to_l05` command line tool.
+- `_l0_to_l05.py` defines the `l0_to_l05` function, which does the conversion for one L0 file.
 - `ccsds_reader.py` reads the CCSDS packets from an L0 file.
 
 The remaining tasks are in [`TODO.md`](./TODO.md).
@@ -14,10 +14,10 @@ The remaining tasks are in [`TODO.md`](./TODO.md).
 
 ## Calling it from Python
 
-A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than `pfc_decommutator`, which ends the Python process when it finishes.
+A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than the `l0_to_l05` command line tool (`pyfaradaycup.decommutator.main.l0_to_l05`), which ends the Python process when it finishes.
 `docs/source/python.rst` has an example asset.
 
-- `pfc_decommutator` is a thin wrapper, and the checks that matter are in `l0_to_l05`.
+- The command line tool is a thin wrapper, and the checks that matter are in the function.
   Keep it that way when adding options.
 - If an APID cannot be converted, such as when `Epoch` cannot be calculated for housekeeping packets because they have no known MET field, no CDF is written for it, and the reason is recorded in `failures` of the `DecommutationResult`.
 - `DecommutationResult.to_metadata` returns the result in a form that can be used as the metadata of an asset materialization.
@@ -28,8 +28,8 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than `p
 The SPICE kernels are loaded after an L0 file is read, and only if it has packets, because many L0 files have none and loading the kernels takes longer than the rest of their conversion.
 A kernel that cannot be found is still reported before the L0 file is read.
 
-`l0_to_l05` unloads the kernels that it loaded.
-When `pfc_decommutator` converts a directory, they are instead loaded once and unloaded after the last L0 file, with `_share_kernels`.
+The `l0_to_l05` function unloads the kernels that it loaded.
+When the command line tool converts a directory, they are instead loaded once and unloaded after the last L0 file, with `_share_kernels`.
 
 ## Writing the CDF files
 

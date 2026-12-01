@@ -222,5 +222,5 @@ __marimo__/
 Untitled*.ipynb
 
 # CDF files written to the top-level directory, such as by running
-# pfc_decommutator from there
+# l0_to_l05 from there
 /*.cdf

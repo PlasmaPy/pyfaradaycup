@@ -382,7 +382,7 @@ def _make_console_handler(level: int | str) -> logging.Handler:
     if _stderr_is_terminal():
         # Without a file, a rich Console looks up sys.stderr each time it
         # prints, like _StderrHandler. Frames inside click are hidden from
-        # tracebacks, since they only show how pfc_decommutator was called.
+        # tracebacks, since they only show how the command was called.
         console_handler = RichHandler(
             console=Console(
                 stderr=True,

@@ -34,7 +34,6 @@ from pyfaradaycup.decommutator.main import (
     EXIT_NO_PACKETS,
     _l0_files,
     _warn_about_ineffective_options,
-    pfc_decommutator,
 )
 
 if TYPE_CHECKING:
@@ -52,7 +51,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_pfc_decommutator(
+def test_l0_to_l05_cli(
     tmp_path: Path, cdf_metadata: Callable[[str], dict[str, Any]]
 ) -> None:
     """Test the level 0 to level 0.5 step using the click command line tool."""
@@ -63,7 +62,7 @@ def test_pfc_decommutator(
     logdir = str(tmp_path)
 
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [
             f"--l05dir={l05dir}",
             f"--logdir={logdir}",
@@ -84,7 +83,7 @@ def test_pfc_decommutator(
     log = log_file.read_text(encoding="utf-8")
     for apid in apids:
         assert f"_APID{apid}_L1.cdf" in log
-    assert "Running pfc_decommutator with options" in log
+    assert "Running l0_to_l05 with options" in log
     assert f"SHA-256 {_sha256(ssr_dir / '2026' / '215' / tag)}" in log
     assert "Wrote 6 L0.5 CDF files" in log
 
@@ -116,14 +115,14 @@ def test_pfc_decommutator(
                 assert actual_metadata[key] == value, (apid, key)
 
 
-def test_pfc_decommutator_logs_exception(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_logs_exception(tmp_path: Path) -> None:
     """
     Test that an error is logged with its traceback, and that the exit
     code is nonzero.
     """
     missing_file = tmp_path / "missing_l0_file"
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", str(missing_file)],
         catch_exceptions=False,
     )
@@ -135,7 +134,7 @@ def test_pfc_decommutator_logs_exception(tmp_path: Path) -> None:
     assert "RuntimeError: Could not read L0 file" in log
 
 
-def test_pfc_decommutator_directory(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_directory(tmp_path: Path) -> None:
     """
     Test that every L0 file directly in a directory is
     converted, each with its own log file, and that other files and
@@ -153,7 +152,7 @@ def test_pfc_decommutator_directory(tmp_path: Path) -> None:
     l05dir = tmp_path / "l05"
     logdir = tmp_path / "logs"
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={l05dir}", f"--logdir={logdir}", "--apid=352", str(indir)],
         catch_exceptions=False,
     )
@@ -168,7 +167,7 @@ def test_pfc_decommutator_directory(tmp_path: Path) -> None:
     ]
 
 
-def test_pfc_decommutator_directory_continues_after_failure(
+def test_l0_to_l05_cli_directory_continues_after_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
@@ -188,10 +187,10 @@ def test_pfc_decommutator_directory_continues_after_failure(
             raise RuntimeError(msg)
         return l0_to_l05(l0file, **kwargs)
 
-    monkeypatch.setattr(main, "l0_to_l05", fail_for_bad_file)
+    monkeypatch.setattr(_l0_to_l05, "l0_to_l05", fail_for_bad_file)
 
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", "--apid=352", str(indir)],
         catch_exceptions=False,
     )
@@ -212,7 +211,7 @@ def test_pfc_decommutator_directory_continues_after_failure(
     ("with_failure", "expected_exit_code"),
     [(False, EXIT_NO_PACKETS), (True, EXIT_FAILURE)],
 )
-def test_pfc_decommutator_directory_no_packets(
+def test_l0_to_l05_cli_directory_no_packets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -239,10 +238,10 @@ def test_pfc_decommutator_directory_no_packets(
                 raise RuntimeError(msg)
             return l0_to_l05(l0file, **kwargs)
 
-        monkeypatch.setattr(main, "l0_to_l05", fail_for_bad_file)
+        monkeypatch.setattr(_l0_to_l05, "l0_to_l05", fail_for_bad_file)
 
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", "--apid=352", str(indir)],
         catch_exceptions=False,
     )
@@ -254,13 +253,11 @@ def test_pfc_decommutator_directory_no_packets(
     ]
 
 
-def test_pfc_decommutator_directory_without_l0_files(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_directory_without_l0_files(tmp_path: Path) -> None:
     """Test that a directory with no L0 files is an error."""
     (tmp_path / "README.md").write_text("Not an L0 file", encoding="utf-8")
     (tmp_path / "31f_531_EA").write_text("Not an L0 file", encoding="utf-8")
-    result = CliRunner().invoke(
-        pfc_decommutator, [f"--logdir={tmp_path}", str(tmp_path)]
-    )
+    result = CliRunner().invoke(main.l0_to_l05, [f"--logdir={tmp_path}", str(tmp_path)])
     assert result.exit_code == click.ClickException.exit_code
     assert "No L0 files with names like 0523462910_4_EA" in result.output
     assert f"in directory {tmp_path}" in result.output
@@ -300,27 +297,27 @@ def test_l0_files_single_file(tmp_path: Path) -> None:
     assert _l0_files(path) == [path]
 
 
-def test_pfc_decommutator_verbose_and_quiet(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_verbose_and_quiet(tmp_path: Path) -> None:
     """Test that -v and -q cannot be used together."""
-    result = CliRunner().invoke(pfc_decommutator, ["-v", "-q", str(tmp_path / "l0")])
+    result = CliRunner().invoke(main.l0_to_l05, ["-v", "-q", str(tmp_path / "l0")])
     assert result.exit_code == click.UsageError.exit_code
     assert "cannot be used together" in result.output
     assert not list(tmp_path.glob("*.log"))
 
 
-def test_pfc_decommutator_missing_l0file(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_missing_l0file(tmp_path: Path) -> None:
     """Test that L0PATH is a required positional argument."""
-    result = CliRunner().invoke(pfc_decommutator, [f"--logdir={tmp_path}"])
+    result = CliRunner().invoke(main.l0_to_l05, [f"--logdir={tmp_path}"])
     assert result.exit_code == click.UsageError.exit_code
     assert "Missing argument 'L0PATH'" in result.output
     assert not list(tmp_path.glob("*.log"))
 
 
 @pytest.mark.parametrize("apid", ["352x", "xyz", "", "0x", "3.5"])
-def test_pfc_decommutator_apid_not_hexadecimal(tmp_path: Path, apid: str) -> None:
+def test_l0_to_l05_cli_apid_not_hexadecimal(tmp_path: Path, apid: str) -> None:
     """Test that an --apid that is not hexadecimal is a usage error."""
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", f"--apid={apid}", str(l0file)],
     )
     assert result.exit_code == click.UsageError.exit_code
@@ -424,7 +421,7 @@ def test_l0_to_l05_overwrite_messages(
     assert not [m for m in caplog.messages if m.startswith("Overwriting")]
 
 
-def test_pfc_decommutator_failed_apid(
+def test_l0_to_l05_cli_failed_apid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
@@ -436,7 +433,7 @@ def test_pfc_decommutator_failed_apid(
         _l0_to_l05, "_get_newest_skeleton", lambda _apid: missing_skeleton
     )
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [
             f"--l05dir={tmp_path}",
             f"--logdir={tmp_path}",
@@ -542,7 +539,7 @@ def test_l0_to_l05_only_unsupported_packets(
     assert not list(tmp_path.rglob("*.cdf"))
 
 
-def test_pfc_decommutator_no_packets(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_no_packets(tmp_path: Path) -> None:
     """
     Test that the command line tool exits with EXIT_NO_PACKETS, and logs
     the error without a traceback, when the L0 file has no packets.
@@ -550,7 +547,7 @@ def test_pfc_decommutator_no_packets(tmp_path: Path) -> None:
     bad_file = tmp_path / "0000000000_0_EA"
     bad_file.write_bytes(b"not an L0 file")
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", str(bad_file)],
         catch_exceptions=False,
     )
@@ -616,7 +613,7 @@ def test_l0_to_l05_keyword_only() -> None:
         l0_to_l05(l0file, ".")  # ty: ignore[too-many-positional-arguments]
 
 
-def test_pfc_decommutator_matches_l0_to_l05(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_matches_function(tmp_path: Path) -> None:
     """
     Test that the command line tool and the function write identical CDF
     files, so that a check or default that differs between them is caught.
@@ -624,7 +621,7 @@ def test_pfc_decommutator_matches_l0_to_l05(tmp_path: Path) -> None:
     cli_dir = tmp_path / "cli"
     python_dir = tmp_path / "python"
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={cli_dir}", f"--logdir={tmp_path}", str(l0file)],
         catch_exceptions=False,
     )
@@ -641,7 +638,7 @@ def test_pfc_decommutator_matches_l0_to_l05(tmp_path: Path) -> None:
             assert (cli_dir / name).read_bytes() == (python_dir / name).read_bytes()
 
 
-def test_pfc_decommutator_gzip(tmp_path: Path) -> None:
+def test_l0_to_l05_cli_gzip(tmp_path: Path) -> None:
     """
     Test that converting a gzipped L0 file with --gzip writes the same
     CDF files, with the same names, as converting the uncompressed file.
@@ -658,7 +655,7 @@ def test_pfc_decommutator_gzip(tmp_path: Path) -> None:
         (gzip_dir, ["--gzip", str(gzipped_l0file)]),
     ):
         result = CliRunner().invoke(
-            pfc_decommutator,
+            main.l0_to_l05,
             [f"--l05dir={outdir}", f"--logdir={outdir}", *args],
             catch_exceptions=False,
         )
@@ -780,7 +777,7 @@ def test_l0_to_l05_no_packets_loads_no_kernels(
     assert kernels == []
 
 
-def test_pfc_decommutator_directory_loads_kernels_once(
+def test_l0_to_l05_cli_directory_loads_kernels_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
@@ -802,7 +799,7 @@ def test_pfc_decommutator_directory_loads_kernels_once(
 
     before = _loaded_kernels()
     result = CliRunner().invoke(
-        pfc_decommutator,
+        main.l0_to_l05,
         [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", "--apid=352", str(indir)],
         catch_exceptions=False,
     )
