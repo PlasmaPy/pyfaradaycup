@@ -56,7 +56,7 @@ def _julian_day_number(year: int, month: int, day: int) -> int:
         datetime.date(2026, 8, 3),
     ],
 )
-def testjulday(date: datetime.date) -> None:
+def test_julday(date: datetime.date) -> None:
     """Test that `julday` is the Julian day of midnight at the start of the date."""
     assert julday(date) == _julian_day_number(date.year, date.month, date.day) - 0.5
 
