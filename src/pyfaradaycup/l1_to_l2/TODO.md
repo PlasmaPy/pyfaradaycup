@@ -42,8 +42,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   Also document what a full scan sequence of windows is (#155).
 - [ ] **Decide whether to implement the `sw_spc_doublewidth` argument of `spp_swp_spc_flagfullscanwindows`, or remove it** (#155).
 - [ ] **Remove other unused arguments that were ported from IDL**, such as `it` of `spp_swp_spc_sincosgain2curr` (#155).
-- [ ] **Check whether any time in the crosstalk history equals one of the hard-coded coupling transitions.**
-  If so, the order of their correction factors depends on how IDL's unstable `sort` orders ties (#157).
 - [ ] **Decide what `_max_dim2` in `spp_swp_spc_moments` should return for a row that is all NaN.**
   It returns column 0, as IDL does; NaN would raise an `IndexError` later, which may be better (#157).
 - [ ] **Investigate whether `make_temp_cdfskeleton` needs to round floating-point attributes to the `FORMAT` of each variable.**
@@ -69,7 +67,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
 - [ ] **Remove the need for skeleton CDF files (#154)**, including in `make_temp_cdfskeleton`, which `cdf_subset` and `cdf_operate_on` use (#158).
 - [ ] **Decide whether to replace fill values with NaN**, such as `-99999` in the spectra, `-9999.` in `spp_swp_spc_hvpsthermalcorrection`, and the cycle number 0 for samples that are not in a cycle.
   Be cautious about whether this could cause problems downstream (#155, #157, #158).
-- [ ] **Decide whether to port the other capabilities of `spp_swp_spc_get_effective_area`**: angles in degrees, the warm plasma (Mach number) method, and the analytic approximation (#157).
 - [ ] **Consider how prefixes of file names, such as `spp_swp_spc_l2_`, should be handled, to support other missions** (#157).
 
 ## Names, documentation, and units
