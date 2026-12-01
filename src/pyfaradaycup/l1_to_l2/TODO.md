@@ -98,7 +98,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
 - [ ] **Move helpers that are shared into `pyfaradaycup.utils`**, such as `_last_match` and `_read_lowercase` in `spp_swp_spc_config_and_hsk_lookup` (#155) and `_indgen_increment` in `spp_swp_spc_ivt_to_spectra` (#157).
 - [ ] **Split `spp_swp_spc_spectra_to_l2cdf` into smaller functions** (#157).
 - [ ] **Find a cleaner way than `_find_variable` in `cdf_to_survey` to match variable names that differ in case** (#158).
-- [ ] **Make `_Split` in `spp_swp_spc_split_l2cdf_by_mode` a dataclass** (#158).
 - [ ] **Represent electron and ion modes with names, such as `"electron"` and `"ion"`, rather than 1 and 0** (#157).
 - [ ] **Consider using parameter objects rather than functions with many arguments** (#159).
 
