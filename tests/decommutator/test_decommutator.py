@@ -514,7 +514,7 @@ def test_no_packets_error_pickle() -> None:
 def test_l0_to_l05_no_packets(tmp_path: Path, contents: bytes) -> None:
     """
     Test that an L0 file with no packets raises NoPacketsError, writes
-    no CDF files, and unloads the SPICE kernels.
+    no CDF files, and leaves no SPICE kernels loaded.
     """
     bad_file = tmp_path / "0000000000_0_EA"
     bad_file.write_bytes(contents)
@@ -735,19 +735,83 @@ def test_l0_to_l05_unloads_kernels(
     Test that the SPICE kernels are loaded while the L0 file is converted,
     and unloaded afterward, so that repeated calls do not add to them.
     """
-    loaded_while_reading = []
-    read_file = _l0_to_l05._read_file
+    loaded_while_converting = []
+    cdf352 = _l0_to_l05._cdf352
 
-    def spy(**kwargs: Any) -> object:  # ruff:ignore[ANN401]
-        loaded_while_reading.extend(_loaded_kernels())
-        return read_file(**kwargs)
+    def spy(*args: Any, **kwargs: Any) -> object:  # ruff:ignore[ANN401]
+        loaded_while_converting.append(_loaded_kernels())
+        return cdf352(*args, **kwargs)
 
-    monkeypatch.setattr(_l0_to_l05, "_read_file", spy)
+    monkeypatch.setattr(_l0_to_l05, "_cdf352", spy)
     before = _loaded_kernels()
     l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352, overwrite=True)
     l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352, overwrite=True)
 
-    assert {Path(kernel).suffix for kernel in loaded_while_reading} == {".tls", ".tsc"}
+    new_suffixes = [
+        [Path(kernel).suffix for kernel in loaded[len(before) :]]
+        for loaded in loaded_while_converting
+    ]
+    assert new_suffixes == [[".tls", ".tsc"]] * 2
+    assert _loaded_kernels() == before
+
+
+def _count_furnsh(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Return a list that each kernel is added to when it is loaded."""
+    kernels = []
+    furnsh = spiceypy.furnsh
+
+    def spy(kernel: str) -> None:
+        kernels.append(kernel)
+        furnsh(kernel)
+
+    monkeypatch.setattr(spiceypy, "furnsh", spy)
+    return kernels
+
+
+def test_l0_to_l05_no_packets_loads_no_kernels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that no SPICE kernels are loaded for an L0 file with no packets."""
+    kernels = _count_furnsh(monkeypatch)
+    bad_file = tmp_path / "0000000000_0_EA"
+    bad_file.write_bytes(b"not an L0 file")
+    with pytest.raises(NoPacketsError):
+        l0_to_l05(bad_file, l05dir=tmp_path)
+    assert kernels == []
+
+
+def test_pfc_decommutator_directory_loads_kernels_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that the SPICE kernels are loaded once for a directory of L0
+    files, including when one has no packets and another cannot be
+    converted, and are unloaded afterward.
+    """
+    kernels = _count_furnsh(monkeypatch)
+    indir = tmp_path / "l0"
+    indir.mkdir()
+    (indir / "0000000000_0_EA").write_bytes(b"not an L0 file")
+    tags = ["0523462910_4_EA", "0523462910_5_EA", "0523462910_6_EA"]
+    for tag in tags:
+        shutil.copy(l0file, indir / tag)
+    # Without --overwrite, the second L0 file cannot be converted
+    existing = tmp_path / "APID352" / f"{tags[1]}_APID352_L1.cdf"
+    existing.parent.mkdir()
+    existing.touch()
+
+    before = _loaded_kernels()
+    result = CliRunner().invoke(
+        pfc_decommutator,
+        [f"--l05dir={tmp_path}", f"--logdir={tmp_path}", "--apid=352", str(indir)],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == EXIT_FAILURE
+    for tag in (tags[0], tags[2]):
+        cdf = tmp_path / "APID352" / f"{tag}_APID352_L1.cdf"
+        assert cdf.stat().st_size > 0
+    assert [Path(kernel).suffix for kernel in kernels] == [".tls", ".tsc"]
     assert _loaded_kernels() == before
 
 

@@ -44,6 +44,7 @@ __all__ = [
 ]
 
 import collections
+import contextlib
 import dataclasses
 import functools
 import hashlib
@@ -54,7 +55,6 @@ import pathlib
 import platform
 import socket
 import time
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -67,6 +67,7 @@ from pyfaradaycup.utils._cdf import close_cdf, temporary_path
 
 if TYPE_CHECKING:
     import os
+    from collections.abc import Callable, Generator
 
 logger = logging.getLogger(__name__)
 
@@ -234,31 +235,84 @@ def _loaded_kernels() -> collections.Counter[str]:
     )
 
 
-def _unload_kernels_afterward[F: Callable[..., Any]](func: F) -> F:
+@contextlib.contextmanager
+def _unload_new_kernels() -> Generator[None]:
     """
-    Unload the SPICE kernels that ``func`` loads, after it returns or raises.
+    Unload the SPICE kernels that are loaded within the context, at its end.
 
     SPICE keeps loaded kernels in a pool that is global to the process,
     and loading a kernel that is already loaded adds another copy of it.
     Without unloading, each call would add to the pool. Kernels that were
-    loaded before the call, by the caller or anyone else, are left loaded.
+    loaded beforehand, by the caller or anyone else, are left loaded.
+    """
+    before = _loaded_kernels()
+    try:
+        yield
+    finally:
+        # spiceypy.unload removes the most recently loaded copy of a file
+        for kernel, count in (_loaded_kernels() - before).items():
+            for _ in range(count):
+                spiceypy.unload(kernel)
+
+
+def _unload_kernels_afterward[F: Callable[..., Any]](func: F) -> F:
+    """
+    Unload the SPICE kernels that ``func`` loads, after it returns or raises.
     """
 
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:  # ruff:ignore[ANN401]
-        before = _loaded_kernels()
-        try:
+        with _unload_new_kernels():
             return func(*args, **kwargs)
-        finally:
-            # spiceypy.unload removes the most recently loaded copy of a file
-            for kernel, count in (_loaded_kernels() - before).items():
-                for _ in range(count):
-                    spiceypy.unload(kernel)
 
     return cast("F", wrapper)
 
 
-@_unload_kernels_afterward
+# The kernels loaded by _furnsh since the outermost _share_kernels was
+# entered, or None outside of it. This is global because the pool of
+# kernels that SPICE keeps is global to the process.
+_shared_kernels: set[str] | None = None
+
+
+@contextlib.contextmanager
+def _share_kernels() -> Generator[None]:
+    """
+    Load each SPICE kernel at most once within the context, and unload
+    the kernels at its end.
+
+    When contexts are nested, kernels are only unloaded at the end of the
+    outermost one. Loading and unloading the kernels takes longer than
+    the rest of the conversion of an L0 file with no packets, so this
+    lets several L0 files be converted with the kernels loaded once.
+    """
+    global _shared_kernels  # ruff:ignore[PLW0603]
+    if _shared_kernels is not None:
+        yield
+        return
+    _shared_kernels = set()
+    try:
+        with _unload_new_kernels():
+            yield
+    finally:
+        _shared_kernels = None
+
+
+def _furnsh(kernel: str) -> None:
+    """
+    Load a SPICE kernel, unless this was already done in `_share_kernels`.
+
+    A kernel that was loaded before the outermost `_share_kernels` is
+    loaded again, so that it takes precedence over the other kernels that
+    were loaded before.
+    """
+    if _shared_kernels is None:
+        spiceypy.furnsh(kernel)
+    elif kernel not in _shared_kernels:
+        spiceypy.furnsh(kernel)
+        _shared_kernels.add(kernel)
+
+
+@_share_kernels()
 def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
     l0file: str | os.PathLike[str],
     *,
@@ -421,31 +475,16 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
         l0file_sha256,
     )
 
-    # Load in Leap Second Kernel
+    # Find the kernels before reading the L0 file, so that a missing kernel
+    # is reported right away
     tls_path = _get_newest_kernel(tls=True)
     if not tls_path:
         msg = "Could not find leap second kernel"
         raise RuntimeError(msg)
-    else:  # ruff:ignore[RET506]
-        try:
-            logger.debug("Using leap second kernel %s", tls_path)
-            spiceypy.furnsh(tls_path)
-        except Exception as exc:
-            msg = f"Could not load leap second kernel: {tls_path}"
-            raise RuntimeError(msg) from exc
-
-    # Load in S/C Clock Kernel
     sclk_path = _get_newest_kernel(sclk=True)
     if not sclk_path:
         msg = "Could not find SCLK kernel"
         raise RuntimeError(msg)
-    else:  # ruff:ignore[RET506]
-        try:
-            logger.debug("Using SCLK kernel %s", sclk_path)
-            spiceypy.furnsh(sclk_path)
-        except Exception as exc:
-            msg = f"Could not load SCLK kernel: {sclk_path}"
-            raise RuntimeError(msg) from exc
 
     # Read in the L0 file into a python SPC data structure
     if spacecraft:
@@ -461,6 +500,25 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
     cdfproc = _cdf_procedures()
     if not any(packet_counts.get(apid, 0) for apid in cdfproc):
         raise NoPacketsError(l0file, packet_counts)
+
+    # Load the kernels only once there are packets to convert, since many
+    # L0 files have none, and loading the kernels is slow in comparison
+
+    # Load in Leap Second Kernel
+    try:
+        logger.debug("Using leap second kernel %s", tls_path)
+        _furnsh(tls_path)
+    except Exception as exc:
+        msg = f"Could not load leap second kernel: {tls_path}"
+        raise RuntimeError(msg) from exc
+
+    # Load in S/C Clock Kernel
+    try:
+        logger.debug("Using SCLK kernel %s", sclk_path)
+        _furnsh(sclk_path)
+    except Exception as exc:
+        msg = f"Could not load SCLK kernel: {sclk_path}"
+        raise RuntimeError(msg) from exc
 
     cdf_files: dict[int, pathlib.Path] = {}
     failures: dict[int, str] = {}
