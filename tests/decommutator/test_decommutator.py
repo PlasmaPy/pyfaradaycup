@@ -100,11 +100,8 @@ def test_pfc_decommutator(
         expected = cdflib.xarray.cdf_to_xarray(l05_cdf_expected)
         actual = cdflib.xarray.cdf_to_xarray(l05_cdf_actual)
 
-        with pytest_check.check:
-            xarray.testing.assert_allclose(actual, expected, atol=0, rtol=0)
-
-        # assert_allclose ignores attributes, which hold the CDF global and
-        # variable attributes, and neither assertion compares dtypes.
+        # Attributes, which hold the CDF global and variable attributes, are
+        # compared too, but dtypes are not.
         with pytest_check.check:
             xarray.testing.assert_identical(actual, expected)
         for name, variable in expected.variables.items():
@@ -895,11 +892,17 @@ def test_l0_to_l05_overwrite_failure_keeps_cdf(
     assert list(l1path.parent.iterdir()) == [l1path]
 
 
-def test_l0_to_l05_overwrite_leaves_only_cdf(tmp_path: Path) -> None:
-    """Test that overwriting a CDF leaves no temporary files behind."""
-    l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352)
+def test_l0_to_l05_overwrite_replaces_cdf(tmp_path: Path) -> None:
+    """
+    Test that an existing CDF is replaced with ``overwrite``, and that no
+    temporary files are left behind.
+    """
+    (l1path,) = l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352).cdf_files.values()
+    contents = l1path.read_bytes()
+    l1path.write_bytes(b"not the CDF that would be written")
     result = l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352, overwrite=True)
-    (l1path,) = result.cdf_files.values()
+    assert result.cdf_files == {0x352: l1path}
+    assert l1path.read_bytes() == contents
     assert list(l1path.parent.iterdir()) == [l1path]
 
 
