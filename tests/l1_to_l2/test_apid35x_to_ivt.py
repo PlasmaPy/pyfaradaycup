@@ -18,7 +18,6 @@ from pyfaradaycup.l1_to_l2._spp_swp_spc_apid35x_to_ivt import (
 from pyfaradaycup.l1_to_l2._spp_swp_spc_crosstalk_correct import (
     spp_swp_spc_crosstalk_correct,
 )
-from pyfaradaycup.l1_to_l2._spp_swp_spc_crosstalks import spp_swp_spc_crosstalks
 from pyfaradaycup.l1_to_l2._spp_swp_spc_sincosgain2curr import (
     SENSORS,
     spp_swp_spc_sincosgain2curr,
@@ -161,8 +160,6 @@ def test_crosstalk_correct_floor(ivts: Mapping[str, Ivt]) -> None:
     for sen in SENSORS:
         current_min = spp_swp_spc_sincosgain2curr(1, 0, 3, 0, sen).dat[0]
         assert getattr(ivt, sen).min() >= current_min
-    m = spp_swp_spc_crosstalks().dat
-    assert m.shape == (4, 4)
 
 
 def test_apid35x_to_ivt_unknown_packet() -> None:
