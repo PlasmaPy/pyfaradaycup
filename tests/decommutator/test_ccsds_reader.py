@@ -19,7 +19,9 @@ import struct
 
 import pytest
 
+from pyfaradaycup.decommutator import ccsds_reader
 from pyfaradaycup.decommutator.ccsds_reader import (
+    _get_layout,
     _parse_ccsds_head,
     _read_bytestr,
     _read_file,
@@ -225,3 +227,32 @@ def test_read_file_logs_packet_summary(
     for apid, values in data.items():
         npackets = len(next(iter(values.values())))
         assert f"APID {hex(apid)}: found {npackets} packets" in caplog.messages
+
+
+def test_get_layout_unknown_apid(caplog: pytest.LogCaptureFixture) -> None:
+    """Test that the layout of an APID that is not in the file is None."""
+    assert _get_layout(0x7FF) is None
+    assert "Did not find APID 0x7ff" in caplog.text
+
+
+def test_get_layout_line_cannot_be_parsed(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that a field whose width is not an integer raises RuntimeError."""
+    blk_path = tmp_path / "sweap_tlm.blk"
+    blk_path.write_text(
+        "APID_352\n{\n\tCCSDS_Version ,,,\t3;\n\tBAD_FIELD ,,,\tthree;\n}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ccsds_reader, "data_dir", tmp_path)
+    with pytest.raises(RuntimeError, match=r"Could not parse line 4 .*BAD_FIELD"):
+        _get_layout(0x352)
+
+
+def test_get_layout_file_cannot_be_read(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that a missing sweap_tlm.blk raises RuntimeError."""
+    monkeypatch.setattr(ccsds_reader, "data_dir", tmp_path)
+    with pytest.raises(RuntimeError, match="Unable to read"):
+        _get_layout(0x352)

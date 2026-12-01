@@ -129,15 +129,12 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 
 Most of these can be tested with `monkeypatch`, without new data files.
 
-- [ ] **Test that a leap second or SCLK kernel that is missing or cannot be loaded** raises `RuntimeError`.
 - [ ] **Test that APID 0x07B, an APID with no packets, and an APID other than the one requested with `apidreq`** are each skipped.
 
 ### Reading files
 
 - [ ] **Test that a compressed PTP file name** (such as `*.ptp.gz`) gives CDF file names without `.ptp` in them.
   `l0_to_l05` removes a second extension only when the first one leaves a name ending in `ptp`.
-- [ ] **Test that `_get_layout` raises `RuntimeError`** for a line in `sweap_tlm.blk` that cannot be parsed, and returns `None` for an APID that is not in the file.
-- [ ] **Test that `_get_newest_kernel` raises `RuntimeError`** when no kernel files match, and when both or neither of `tls` and `sclk` are `True`.
 
 ### Command line options
 
