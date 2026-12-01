@@ -12,7 +12,11 @@ import re
 import click
 
 from pyfaradaycup._logging import configure_logging, console_level
-from pyfaradaycup.decommutator._l0_to_l05 import NoPacketsError, l0_to_l05
+from pyfaradaycup.decommutator._l0_to_l05 import (
+    NoPacketsError,
+    _share_kernels,
+    l0_to_l05,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -251,21 +255,23 @@ def pfc_decommutator(  # ruff:ignore[PLR0913]
         raise RuntimeError("--stcorrect has not been implemented.")  # ruff:ignore[EM101, TRY003]
 
     exit_codes = set()
-    for l0file in _l0_files(l0path):
-        exit_code = _convert(
-            l0file,
-            verbose=verbose,
-            quiet=quiet,
-            recursive=recursive,
-            logdir=logdir,
-            l05dir=l05dir,
-            spacecraft=spacecraft,
-            ptp=ptp,
-            gzip=gzip,
-            apid=apid,
-            overwrite=overwrite,
-        )
-        exit_codes.add(exit_code)
+    # Load the SPICE kernels at most once, rather than once per L0 file
+    with _share_kernels():
+        for l0file in _l0_files(l0path):
+            exit_code = _convert(
+                l0file,
+                verbose=verbose,
+                quiet=quiet,
+                recursive=recursive,
+                logdir=logdir,
+                l05dir=l05dir,
+                spacecraft=spacecraft,
+                ptp=ptp,
+                gzip=gzip,
+                apid=apid,
+                overwrite=overwrite,
+            )
+            exit_codes.add(exit_code)
     # A failure to convert takes precedence over an L0 file with no
     # packets, since it is more likely to need investigating
     for exit_code in (EXIT_FAILURE, EXIT_NO_PACKETS):

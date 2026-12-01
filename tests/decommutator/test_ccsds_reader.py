@@ -21,8 +21,10 @@ import pytest
 
 from pyfaradaycup.decommutator import ccsds_reader
 from pyfaradaycup.decommutator.ccsds_reader import (
+    APID,
     _get_layout,
     _parse_ccsds_head,
+    _parse_pkt,
     _read_bytestr,
     _read_file,
 )
@@ -256,3 +258,22 @@ def test_get_layout_file_cannot_be_read(
     monkeypatch.setattr(ccsds_reader, "data_dir", tmp_path)
     with pytest.raises(RuntimeError, match="Unable to read"):
         _get_layout(0x352)
+
+
+def test_parse_pkt_keeps_leading_zeros() -> None:
+    """
+    Test that fields are decoded from the correct bits of a packet that
+    starts with zero bits, including fields that cross byte boundaries.
+    """
+    form = APID()
+    form.names = ["A", "B", "C", "D"]
+    form.bits = [8, 12, 3, 17]
+    values = [0, 0x0AB, 0b101, 0x1_2345]
+    packed = 0
+    for value, bits in zip(values, form.bits, strict=True):
+        packed = (packed << bits) | value
+    data: dict[int, dict[str, list]] = {0x35E: {name: [] for name in form.names}}
+    _parse_pkt(packed.to_bytes(5), data, {0x35E: form}, 0x35E)
+    assert data[0x35E] == dict(
+        zip(form.names, ([value] for value in values), strict=True)
+    )

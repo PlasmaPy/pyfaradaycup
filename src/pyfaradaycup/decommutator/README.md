@@ -23,6 +23,14 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than `p
 - `DecommutationResult.to_metadata` returns the result in a form that can be used as the metadata of an asset materialization.
 - `tests/decommutator/test_dagster.py` converts an L0 file in an asset, and runs only in `nox -s dagster_with_coverage`.
 
+## SPICE kernels
+
+The SPICE kernels are loaded after an L0 file is read, and only if it has packets, because many L0 files have none and loading the kernels takes longer than the rest of their conversion.
+A kernel that cannot be found is still reported before the L0 file is read.
+
+`l0_to_l05` unloads the kernels that it loaded.
+When `pfc_decommutator` converts a directory, they are instead loaded once and unloaded after the last L0 file, with `_share_kernels`.
+
 ## Writing the CDF files
 
 Each CDF is written at a hidden temporary path in the same directory, like `.0523462910_4_EA_APID352_L1.<random>.tmp.cdf`, and renamed when it is complete.
