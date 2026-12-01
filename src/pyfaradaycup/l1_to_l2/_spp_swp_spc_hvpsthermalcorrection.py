@@ -39,8 +39,8 @@ def spp_swp_spc_hvpsthermalcorrection(
     When the requested AC amplitude is small and the instrument is cold,
     the high voltage power supply (HVPS) undershoots the requested
     window width ``dvreq`` by ``dvu``, so the actual width is
-    ``dvreq - dvu``. This uses J. C. Kasper's six-parameter empirical
-    model, fitted to laboratory measurements with a 500 MΩ load:
+    ``dvreq - dvu``. This uses a six-parameter empirical model, fitted to
+    laboratory measurements with a 500 MΩ load:
 
     - ``dvu = 18.675209 * exp(-0.014232420 * T_C)`` for ``dvreq > 65`` V,
     - ``dvu = A + B * ln(dvreq)`` for ``dvreq <= 65`` V, where
@@ -75,10 +75,8 @@ def spp_swp_spc_hvpsthermalcorrection(
 
     Notes
     -----
-    The model is from an email by J. C. Kasper to the PSP calibration
-    working group on 2019-01-06, quoted in the IDL source, which says that
-    it is not expected to be fully correct. There is no published
-    reference. The constants are ``float32``, as in IDL.
+    The model is not expected to be fully correct. The constants are
+    ``float32``, as in IDL.
 
     IDL returns ``dvreq`` itself, rather than a structure, if ``t_c`` is
     not given.
@@ -97,6 +95,10 @@ def spp_swp_spc_hvpsthermalcorrection(
         raise ValueError(msg)
     fill = _f(fillval) if fillval else _DEFAULT_FILLVAL
 
+    # The model is J. C. Kasper's. It is from an email to the PSP
+    # calibration working group on 2019-01-06, quoted in the IDL source,
+    # which says that it is not expected to be fully correct. There is no
+    # published reference.
     with np.errstate(divide="ignore", invalid="ignore"):
         dvu1 = _f(18.675209) * np.exp(_f(-0.014232420) * t_c)
         a = np.minimum(_f(-2.9385429) + _f(0.16528275) * t_c, _f(0.0))
