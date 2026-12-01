@@ -105,6 +105,13 @@ def _choose_file(path: str | os.PathLike[str]) -> str:
     return path
 
 
+# The unused function _wrapper_status was removed in PR #214. It searched
+# the bytes of a CCSDS file for SWEM wrapper packets (APIDs 0x348-0x350)
+# followed by an instrument packet, and returned the mission elapsed time,
+# APID, and sequence count from the headers of both packets of each pair,
+# without decoding the packet data.
+
+
 def _read_file(
     path: str | os.PathLike[str],
     *,
