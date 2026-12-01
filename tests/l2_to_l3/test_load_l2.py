@@ -32,15 +32,8 @@ def test_load_l2_reads_production_file(l2_dir: Path, l2i_file: Path) -> None:
             raw = cdf.raw_var(name)
             np.testing.assert_array_equal(l2i[name].dat, raw[...])
             assert l2i[name].fillval == raw.attrs.get("FILLVAL")
-
-
-def test_load_l2_raw_values(l2_dir: Path) -> None:
-    """Times are raw TT2000 values, and fill values are raw too."""
-    l2i = spp_swp_spc_load_l2("2026-08-03", l2dir=l2_dir)
-    assert l2i is not None
-    assert l2i["Epoch"].dat.dtype == np.int64
-    assert l2i["epoch"].fillval == np.iinfo(np.int64).min
-    assert l2i["mv_lo"].dat.shape == (1627, 128)
+    # the comparison above would pass if the times were float64
+    assert l2i["epoch"].dat.dtype == np.int64
 
 
 def test_load_l2_missing(tmp_path: Path) -> None:
