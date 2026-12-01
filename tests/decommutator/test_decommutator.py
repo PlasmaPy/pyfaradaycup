@@ -100,11 +100,8 @@ def test_pfc_decommutator(
         expected = cdflib.xarray.cdf_to_xarray(l05_cdf_expected)
         actual = cdflib.xarray.cdf_to_xarray(l05_cdf_actual)
 
-        with pytest_check.check:
-            xarray.testing.assert_allclose(actual, expected, atol=0, rtol=0)
-
-        # assert_allclose ignores attributes, which hold the CDF global and
-        # variable attributes, and neither assertion compares dtypes.
+        # Attributes, which hold the CDF global and variable attributes, are
+        # compared too, but dtypes are not.
         with pytest_check.check:
             xarray.testing.assert_identical(actual, expected)
         for name, variable in expected.variables.items():
@@ -316,17 +313,6 @@ def test_pfc_decommutator_missing_l0file(tmp_path: Path) -> None:
     result = CliRunner().invoke(pfc_decommutator, [f"--logdir={tmp_path}"])
     assert result.exit_code == click.UsageError.exit_code
     assert "Missing argument 'L0PATH'" in result.output
-    assert not list(tmp_path.glob("*.log"))
-
-
-def test_pfc_decommutator_l0file_option_removed(tmp_path: Path) -> None:
-    """Test that the L0 file can no longer be given with --l0file."""
-    result = CliRunner().invoke(
-        pfc_decommutator, [f"--logdir={tmp_path}", f"--l0file={l0file}"]
-    )
-    assert result.exit_code == click.UsageError.exit_code
-    # The message is "No such option: --l0file" for click < 8.2
-    assert re.search(r"No such option:? '?--l0file", result.output)
     assert not list(tmp_path.glob("*.log"))
 
 
@@ -833,6 +819,26 @@ def test_l0_to_l05_deletes_cdf_that_could_not_be_filled(
     assert retry.cdf_files == {0x352: l1path}
 
 
+def test_l0_to_l05_epoch_cannot_be_calculated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that housekeeping data without a known MET field is recorded as
+    a failure, and that no CDF is written for it.
+    """
+    l0data = {0x35E: {"UNKNOWN_MET": [1, 2, 3]}}
+    monkeypatch.setattr(_l0_to_l05, "_read_file", lambda **_: l0data)
+    result = l0_to_l05(l0file, l05dir=tmp_path)
+
+    assert "Could not calculate Epoch" in result.failures[0x35E]
+    assert not result.succeeded
+    assert not result.cdf_files
+    assert list((tmp_path / "APID35E").iterdir()) == []
+
+    with pytest.raises(DecommutationError):
+        l0_to_l05(l0file, l05dir=tmp_path, raise_on_failure=True)
+
+
 def test_l0_to_l05_close_error_keeps_fill_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -886,11 +892,17 @@ def test_l0_to_l05_overwrite_failure_keeps_cdf(
     assert list(l1path.parent.iterdir()) == [l1path]
 
 
-def test_l0_to_l05_overwrite_leaves_only_cdf(tmp_path: Path) -> None:
-    """Test that overwriting a CDF leaves no temporary files behind."""
-    l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352)
+def test_l0_to_l05_overwrite_replaces_cdf(tmp_path: Path) -> None:
+    """
+    Test that an existing CDF is replaced with ``overwrite``, and that no
+    temporary files are left behind.
+    """
+    (l1path,) = l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352).cdf_files.values()
+    contents = l1path.read_bytes()
+    l1path.write_bytes(b"not the CDF that would be written")
     result = l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352, overwrite=True)
-    (l1path,) = result.cdf_files.values()
+    assert result.cdf_files == {0x352: l1path}
+    assert l1path.read_bytes() == contents
     assert list(l1path.parent.iterdir()) == [l1path]
 
 

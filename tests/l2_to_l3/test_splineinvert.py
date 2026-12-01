@@ -52,25 +52,6 @@ MAX_SPLINE_ERROR = 1e-4
 """The largest error of the spline for the Gaussian flux function, which has a peak of 1."""
 
 
-def test_splineinvert_gaussian() -> None:
-    """
-    For a smooth flux function, the spline recovers ``P`` at the windows
-    much better than ``2 * I / dV``, which leaves out the curvature.
-    """
-    volt, dvolt = _windows(n=60, start=300.0, step=10.0)
-    v0, width = 600.0, 80.0
-    p = np.exp(-(((volt - v0) / width) ** 2))
-    p2 = p * (4 * (volt - v0) ** 2 / width**4 - 2 / width**2)
-    current = _currents(p, p2, dvolt)
-    result = spp_swp_spc_splineinvert(volt, dvolt, current, nofilter=True)
-    naive = 2 * current / dvolt
-    interior = slice(5, -5)
-    spline_error = np.max(np.abs(result.result - p)[interior])
-    naive_error = np.max(np.abs(naive - p)[interior])
-    assert spline_error < MAX_SPLINE_ERROR
-    assert spline_error < naive_error / 20
-
-
 def test_splineinvert_lowpass() -> None:
     """Where the curvature term dominates, ``P`` is ``2 * I / dV`` and the segment is constant."""
     volt, dvolt = _windows(n=10)

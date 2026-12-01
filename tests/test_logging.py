@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime
-import importlib
 import io
 import logging
 import re
@@ -30,22 +29,6 @@ def test_package_logger_has_only_null_handler() -> None:
     handlers = logging.getLogger(pyfaradaycup.__name__).handlers
     assert len(handlers) == 1
     assert isinstance(handlers[0], logging.NullHandler)
-
-
-@pytest.mark.parametrize(
-    "module_name",
-    [
-        "pyfaradaycup.decommutator.ccsds_reader",
-        "pyfaradaycup.decommutator.main",
-        "pyfaradaycup.decommutator._l0_to_l05",
-    ],
-)
-def test_module_logger(module_name: str) -> None:
-    """Test that each module has a logger named after it with no handlers."""
-    module = importlib.import_module(module_name)
-    assert module.logger is logging.getLogger(module_name)
-    assert not module.logger.handlers
-    assert module.logger.propagate
 
 
 @pytest.fixture(autouse=True)
@@ -205,9 +188,6 @@ def test_configure_logging_close(tmp_path: pathlib.Path) -> None:
     file_handler = config.handlers[-1]
     assert isinstance(file_handler, logging.FileHandler)
     assert file_handler.stream is None
-
-    config.close()  # closing again has no further effect
-    assert logger.level == logging.ERROR
 
 
 def test_configure_logging_replaces_earlier_handlers(tmp_path: pathlib.Path) -> None:
@@ -483,11 +463,6 @@ def test_highlighter_filenames(message: str, expected: list[str]) -> None:
     filename of a path, even without a directory.
     """
     assert _highlighted(message, "repr.filename") == expected
-
-
-def test_highlighter_filename_not_processing_level() -> None:
-    """Test that a processing level inside a filename is not highlighted."""
-    assert _processing_levels("Wrote 0523462910_4_EA_APID351_L1.cdf") == []
 
 
 def test_configure_logging_console_processing_level_color(

@@ -8,16 +8,6 @@
 `pfc_decommutator` can be run from Dagster as it is, but retries and parallel runs are not safe.
 The changes below are listed with the most important first.
 
-### Report every failure as a failure
-
-Dagster decides whether a step succeeded from the exit code of a subprocess, or from whether a Python call raised an exception.
-
-- [ ] **Decide whether `l0_to_l05` should raise by default when an APID fails.**
-  When a skeleton file is missing, when a CDF cannot be created or filled, or when the APID is 0x07B, `l0_to_l05` logs an error, records it in the `failures` attribute of the `DecommutationResult` it returns, and moves to the next APID.
-  `pfc_decommutator` then exits with a code of 1.
-  A Dagster asset should pass `raise_on_failure=True` or call `result.raise_for_failures()`, which raise a `DecommutationError`; otherwise the asset succeeds after a partial conversion.
-  Making `raise_on_failure=True` the default would make this mistake impossible.
-
 ### Make retries and parallel runs safe
 
 - [ ] **Decide what a retry should do.**
@@ -32,14 +22,6 @@ Dagster decides whether a step succeeded from the exit code of a subprocess, or 
   These are copies of files on the server used to process the data, so they go out of date when the server's files are updated.
   A new SCLK kernel or flight software version therefore needs a new installation of the package, and Dagster cannot treat these files as inputs.
   Add arguments for these paths, with the packaged files as the default.
-
-### Record provenance in the CDF files
-
-- [ ] **Write the provenance into the global attributes of each CDF.**
-  `l0_to_l05` logs the software versions, host, SHA-256 checksum of the L0 file, and the kernels and skeletons used, and returns them in a `DecommutationResult`, but none of this is written to the CDF files.
-  A CDF file that is separated from its log file therefore cannot be traced back to how it was made.
-  Add global attributes such as `Parents` (the L0 file and its checksum), `Software_version`, and `Generation_date`, following the ISTP guidelines.
-  This changes the contents of the CDF files, so the expected CDF files in `_psp/data` would need to be regenerated.
 
 ### Improve the log messages
 
@@ -60,11 +42,8 @@ Dagster decides whether a step succeeded from the exit code of a subprocess, or 
   This setup belongs in `pyfaradaycup/_logging.py`, since handlers may only be created there.
   It is not needed while Dagster runs each step in its own process with its own log file.
 
-### Remove options that do nothing
+### Options
 
-- [ ] **Remove `--recursive` and `--stcorrect`.**
-  `--recursive` does not convert any additional files, and `--stcorrect` raises an error.
-  Dagster should start one step for each L0 file, for example with partitions, so batch processing is not needed in this tool.
 - [ ] **Decide what `--ptp` should do without `--spacecraft`.**
   `--ptp` only has an effect together with `--spacecraft`.
 
@@ -79,13 +58,6 @@ The tests below are listed with the most important first.
 
 None of the code used with `--spacecraft` is tested, so a change could alter the CDF files for APIDs 0x081, 0x1DE, 0x254, 0x256, 0x257, and 0x262 without any test failing.
 
-- [ ] **Add a test that converts a spacecraft L0 file.**
-  Add a spacecraft L0 file to `_psp/data`, along with the expected L0.5 CDF files, and compare them as the existing test does.
-  If `--ptp` is needed, also add a PTP file.
-- [ ] **Test how the flight software version is chosen.**
-  `_read_file_sc` chooses a spacecraft housekeeping definition file from the MET in the first packet header, by comparing it with the dates in `sc_hsk/L1/APID257_combined.txt`.
-  If that fails, it uses the date in the file path, and then the newest definition file.
-  Test files with times just before and just after a change of flight software version, a file whose first bytes are not a valid header, and a file with no `<year>/<day of year>` in its path.
 - [ ] **Test `_get_layout_sc` with small definition files.**
   Include a field written as `mnemonic[N]`, which is treated as `N` bytes long.
   If the section for an APID has no `( Block[...]` line, `length` is never assigned, so the function raises `UnboundLocalError`.
@@ -115,9 +87,6 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 
 ### Failures that are logged but not reported
 
-- [ ] **Decide what should happen when `_cdf35e_35f` cannot calculate `Epoch`.**
-  If none of the expected MET fields are present, `_cdf35e_35f` logs an error and returns without writing any data.
-  `l0_to_l05` then reports the CDF file as written, and the APID is not included in `failures`.
 - [ ] **Decide what should happen when the CDF skeleton has a variable that the data does not.**
   `_cdf351_353_354` raises `RuntimeError`, but `_cdf352` only logs a warning.
   A test for each function would show whether this difference is intended.

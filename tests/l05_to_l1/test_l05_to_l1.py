@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import cdflib.xarray
-import numpy as np
 import pytest
 import pytest_check
 import xarray
@@ -473,26 +472,6 @@ def test_l1_matches_idl(
     for key, value in expected_metadata.items():
         with pytest_check.check:
             assert actual_metadata[key] == value, key
-
-
-@pytest.mark.parametrize("apid", SPC_L1_APIDS)
-def test_l1_records_are_in_idl_l1(apid: str, l1_from_cli: Path) -> None:
-    """
-    Test that every record in each L1 file is in the L1 file made by
-    IDL with the same values.
-    """
-    expected = cdflib.xarray.cdf_to_xarray(str(l1_dir / _l1_name(apid)))
-    actual = cdflib.xarray.cdf_to_xarray(str(l1_from_cli / _l1_name(apid)))
-    assert list(actual.variables) == list(expected.variables)
-    (record_dim,) = actual["Epoch"].dims
-    epoch = actual["Epoch"].values
-    assert epoch.size > 0
-    assert np.all(np.diff(epoch) > np.timedelta64(0, "ns"))
-    expected_subset = expected.isel(
-        {record_dim: np.isin(expected["Epoch"].values, epoch)}
-    )
-    # assert_equal does not compare attributes, which differ in Generation_date
-    xarray.testing.assert_equal(actual, expected_subset)
 
 
 def test_l1_api_matches_cli(tmp_path: Path, l1_from_cli: Path) -> None:

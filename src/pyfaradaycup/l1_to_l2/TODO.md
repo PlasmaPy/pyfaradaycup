@@ -18,24 +18,12 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   That cycle gets an extra count, so it can be flagged as a full scan when it is not one, or not flagged when it is.
   Here, the sort is stable, so it is the cycle of the last such sample.
   This gives the same results as IDL for 2026-08-03.
-- [ ] **Average the flow angles over the windows around the peak of each spectrum, as intended.** ⚠️
-  `spp_swp_spc_moments` averages the peak windows of 7 consecutive spectra instead, because of how IDL's `max(..., dim=2)` returns subscripts.
-  This would change the flow angles and the differential charge flux density (#223).
-- [ ] **Fix the bug in the north–south crosstalk correction factor after it is fixed in the original pipeline (#160).** ⚠️
-  `spp_swp_spc_crosstalk_correction_factor` uses `ca + da + cb + cb`, as in IDL, but one of the `cb` should be changed into `db`.
-  Determine the size of the error, and whether fixing it changes the results appreciably.
-  The factor is only applied with `ns_timedep_correct` in `spp_swp_spc_spectra_to_l2cdf`, which the L1 to L2 step does not set (#157).
 - [ ] **Write the `l2ecal` file when there are electron calibration spectra.**
   `spp_swp_spc_split_l2cdf_by_mode` checks for electron flux angle spectra instead, as IDL does.
-- [ ] **Check whether the overwritten cosine in `spp_swp_spc_sincosgain2curr` is intentional, and handle it cleanly.** ⚠️
-  IDL's `c = sen eq 'c'` overwrites the cosine argument, so the cosine DN of APIDs 351 and 353 are never used.
-  If that is intended, remove the `c` argument; if not, use the cosine DN, which would change the currents of APIDs 351 and 353 (#155, #221).
 - [ ] **Decide whether to keep rounding `Epoch` of the L2 housekeeping files to the nearest microsecond.**
   Like the original script, `swp_spc_l12l2_35f` reads `Epoch` as `datetime.datetime` values, which spacepy rounds to the nearest microsecond, while the current–voltage–time series keep nanoseconds.
   Check whether a few hundred nanoseconds matter, compared with the time between measurements (#153, #155).
   `test_convert_one_rounds_epoch_to_microseconds` will need to be changed if `Epoch` is not rounded.
-- [ ] **Check whether never storing the highest-numbered cycle in `spp_swp_spc_ivt_to_spectra` is intended, or a bug.** ⚠️
-  The rows of the spectra are for cycles 0 to `max(cyclenum) - 1`, so the last cycle of each day is dropped (#156, #157, #222).
 - [ ] **Check that a main L2 file with only one spectrum should not be split** by `spp_swp_spc_split_l2cdf_by_mode` (#158).
 - [ ] **Decide whether to implement the full scan sequence for data before 2019-09-18.**
   `spp_swp_spc_fullscanseqlookup` raises `NotImplementedError` for these dates, where IDL stops.
@@ -64,7 +52,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   If it does not change, its formulas could be in Python code, rather than parsed with `ast` (#153).
 - [ ] **Decide how to handle IDL save files (`.idl`), such as the effective area table and the crosstalk history.**
   They could be converted into a text format, such as JSON or YAML, or into Python code, with tests that the conversion is correct (#157).
-- [ ] **Remove the need for skeleton CDF files (#154)**, including in `make_temp_cdfskeleton`, which `cdf_subset` and `cdf_operate_on` use (#158).
 - [ ] **Decide whether to replace fill values with NaN**, such as `-99999` in the spectra, `-9999.` in `spp_swp_spc_hvpsthermalcorrection`, and the cycle number 0 for samples that are not in a cycle.
   Be cautious about whether this could cause problems downstream (#155, #157, #158).
 - [ ] **Consider how prefixes of file names, such as `spp_swp_spc_l2_`, should be handled, to support other missions** (#157).
@@ -99,7 +86,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
 
 ## Tests
 
-- [ ] **Add a testing utility to compare CDF files (#20)**, such as `assert_cdf_file_allclose`, since the comparisons of CDF files are repeated in many tests (#153, #159).
 - [ ] **Evaluate comparing with the files made in production with nonzero tolerances.** ⚠️
   The tests now require the files to be exactly the same, so that any difference from IDL is an intentional decision; nonzero tolerances would make them less strict (#158).
 - [ ] **Add tests with data from between different coupling and decoupling transitions** (#157).

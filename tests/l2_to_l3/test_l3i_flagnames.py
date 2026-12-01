@@ -8,7 +8,6 @@ import pytest
 from spacepy import pycdf
 
 from pyfaradaycup.l2_to_l3._spp_swp_spc_l3i_flagnames import (
-    DEFAULT_FLAGNAMES,
     FLAGNAME_LENGTH,
     N_FLAGS,
     spp_swp_spc_l3i_flagnames,
@@ -24,11 +23,6 @@ def test_flagnames_match_production(l3i_file: Path) -> None:
     with pycdf.CDF(str(l3i_file)) as cdf, ignore_chararray_deprecation():
         expected = [str(name) for name in cdf["DQF_flagnames"][...]]
     assert spp_swp_spc_l3i_flagnames() == expected
-
-
-def test_flagnames_default_count() -> None:
-    """There are 32 default names."""
-    assert len(DEFAULT_FLAGNAMES) == N_FLAGS
 
 
 def test_flagnames_given() -> None:

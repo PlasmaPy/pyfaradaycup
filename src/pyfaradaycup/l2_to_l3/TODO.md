@@ -8,8 +8,6 @@ Items marked with ⚠️ would change the numerical results, so the L3i files wo
 - [ ] Compare with an ephemeris cache file made by IDL, such as `spp_swp_spc_l3ephem_20260803.idl`, to check how the dimensions of `cmat_full` are read from it.
 - [ ] Find out what IDL gives for `cmat_full` when there is no attitude for a time, where the port gives NaN.
 - [ ] Use `astropy.constants` instead of the hard-coded constants, such as `13842`, `9.58e7`, `1.04396848e-8`, `15.348852`, and those of `spp_swp_spc_ev2kms` and `spp_swp_spc_pmax_response`. ⚠️
-- [ ] Decide whether to change or flag the fits that depend on rounding, such as those of peaks in a single window, whose thermal speed is not constrained, and some of which have a general flag of 0. ⚠️
-- [ ] Decide which of the possible bugs in the original code, listed in [`README.md`](./README.md), to fix. ⚠️
 - [ ] Compare with production L3i files for other dates, such as dates during the crosstalk transitions or with reconstructed ephemerides.
 - [ ] Decide whether to process dates in parallel, as IDL does.
 - [ ] Decide whether to port `spp_swp_spc_saltandpepper_filter`, which is only used with the `saltandpepper_filter` tag of `control`.

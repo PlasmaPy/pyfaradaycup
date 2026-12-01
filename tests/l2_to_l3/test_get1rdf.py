@@ -6,7 +6,6 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pytest
 from spacepy import pycdf
 
 from pyfaradaycup.l1_to_l2._spp_swp_spc_crosstalk_correction_factor import (
@@ -253,7 +252,6 @@ def _check_secondary_and_uncertainties(day: Day) -> None:
         assert close.mean() > SECONDARY_FRACTION
 
 
-@pytest.mark.slow
 def test_get1rdf_day(l2_dir: Path, l3i_file: Path, angle_table: AngleTable) -> None:
     """The results for a day have the values of the production file."""
     day = _day(l2_dir, l3i_file, angle_table, np.arange(1627))

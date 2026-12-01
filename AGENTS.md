@@ -114,8 +114,6 @@ not say that a check passes if it was skipped.
   that compare it with production are skipped unless the
   `PYFARADAYCUP_MOC_DIR` environment variable is set to the
   `moc_data_products` directory.
-- Mark long-running tests with `@pytest.mark.slow`. Deselect them with
-  `-m "not slow"`.
 - Warnings are treated as errors during tests.
 - Doctests in `src/pyfaradaycup/` run only in the session for the newest
   supported Python version (`nox -s tests-3.14`), so examples in
