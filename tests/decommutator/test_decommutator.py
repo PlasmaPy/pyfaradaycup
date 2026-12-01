@@ -718,6 +718,20 @@ def test_l0_to_l05_unloads_kernels_after_error(tmp_path: Path) -> None:
     assert _loaded_kernels() == before
 
 
+def test_l0_to_l05_existing_cdf_is_unchanged(tmp_path: Path) -> None:
+    """
+    Test that an existing CDF is not changed, and nothing else is left in
+    its directory, when FileExistsError is raised without overwrite.
+    """
+    (l1path,) = l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352).cdf_files.values()
+    contents = b"not the CDF that would be written"
+    l1path.write_bytes(contents)
+    with pytest.raises(FileExistsError):
+        l0_to_l05(l0file, l05dir=tmp_path, apidreq=0x352)
+    assert l1path.read_bytes() == contents
+    assert list(l1path.parent.iterdir()) == [l1path]
+
+
 def test_l0_to_l05_keeps_kernels_loaded_by_caller(tmp_path: Path) -> None:
     """
     Test that a SPICE kernel that the caller loaded stays loaded, even
