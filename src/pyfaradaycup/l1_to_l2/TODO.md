@@ -87,7 +87,6 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   - what a coupling or decoupling transition is, and how the sensor plates A, B, C, and D relate to coupling coefficients such as `bc` (#157), and
   - the placeholder uncertainties in `spp_swp_spc_spectra_to_l2cdf`, and whether they are specific to the instrument or mission (#157).
 - [ ] **Write the equations in docstrings with LaTeX, and add references to the bibliography**, such as for Hastings' approximation (#157).
-- [ ] **Move the description of where the HVPS thermal model came from into a comment in the source code**, rather than the docstring of `spp_swp_spc_hvpsthermalcorrection` (#155).
 - [ ] **Decide whether to use `astropy.units`**, such as `Quantity` objects for the effective area and flow angles (#157).
 - [ ] **Use `datetime` or `astropy.time` rather than functions ported from IDL for dates and times**, such as in `spp_swp_spc_config_and_hsk_lookup` (#155).
 - [ ] **Address the `DTZ001` findings from ruff**, where naive `datetime.datetime` objects are used as UTC times (#157).
