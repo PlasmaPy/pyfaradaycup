@@ -46,21 +46,16 @@ def test_required_skeleton_exists(skeleton: pathlib.Path) -> None:
 def test_description_matches_skeleton(skeleton: pathlib.Path) -> None:
     """Test that each skeleton CDF file agrees with its text description."""
     description = description_path(skeleton)
-    assert description.exists(), f"{description.name} is missing; run {REGENERATE}"
     expected = description.read_text(encoding="utf-8")
     assert describe_cdf(skeleton) == expected, (
         f"{description.name} does not describe {skeleton.name}; run {REGENERATE}"
     )
 
 
-def test_no_descriptions_without_skeletons() -> None:
-    """Test that each text description has a skeleton CDF file."""
-    orphans = [
-        path.name
-        for path in skeleton_dir.glob("*.txt")
-        if not path.with_suffix(".cdf").exists()
-    ]
-    assert not orphans
+def test_skeletons_and_descriptions_are_paired() -> None:
+    """Test that each skeleton CDF file has a text description, and the reverse."""
+    descriptions = {description_path(skeleton) for skeleton in SKELETONS}
+    assert descriptions == set(skeleton_dir.glob("*.txt")), f"run {REGENERATE}"
 
 
 @pytest.fixture
