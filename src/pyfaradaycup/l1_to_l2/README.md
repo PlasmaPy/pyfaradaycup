@@ -45,7 +45,7 @@ The code is a port of IDL and Python code, and keeps the names of the IDL routin
 | `_spp_swp_spc_get_startdate.py`                                                                 | `spp_swp_spc_get_startdate.pro`                                                                                                                                    |
 | `_spp_swp_spc_moments.py`                                                                       | the flow angle part of `spp_swp_spc_moments.pro`                                                                                                                   |
 | `_spp_swp_spc_voltwin2kmswin.py`                                                                | `spp_swp_spc_voltwin2kmswin.pro`                                                                                                                                   |
-| `_spp_swp_spc_get_effective_area.py`                                                            | the cold plasma part of `spp_swp_spc_get_effective_area.pro`                                                                                                       |
+| `_spp_swp_spc_get_effective_area.py`                                                            | `spp_swp_spc_get_effective_area.pro`                                                                                                                               |
 | `_spp_swp_spc_crosstalk_correction_factor.py`                                                   | `spp_swp_spc_crosstalk_correction_factor.pro`                                                                                                                      |
 | `_spp_swp_spc_split_l2cdf_by_mode.py`: `spp_swp_spc_split_l2cdf_by_mode`                        | `spp_swp_spc_split_l2cdf_by_mode.pro`                                                                                                                              |
 | `_calibration.py`                                                                               | finding the last calibration file with `file_search`, and reading it with `read_ascii`                                                                             |
@@ -123,7 +123,8 @@ Behaviors of IDL that are reproduced, and could be changed later:
 ### The L2 file (`spp_swp_spc_spectra_to_l2cdf` and the routines it calls)
 
 - Only the flow angles of `spp_swp_spc_moments` are ported, since the rough density, speed, and temperature that it also computes are not used for L2.
-  Likewise, only the cold plasma limit of `spp_swp_spc_get_effective_area` is ported, and `spp_swp_spc_get_angles` and `spp_swp_spc_ev2kms`, whose results L2 does not use, are not.
+  Likewise, the results of `spp_swp_spc_get_angles` and `spp_swp_spc_ev2kms` are not computed, since L2 does not use them; they are ported for the L2 to L3 step.
+- Only the cold plasma limit of `spp_swp_spc_get_effective_area` is used for L2, while the warm plasma (Mach number) method, the analytic approximation, and angles in degrees are also ported.
 - The skeleton is `psp_l2_spc_00000000_v04.cdf` in the package data, which is the last `psp_l2_spc_000*.cdf` in `/psp/code/cdf_skeletons/`, and the calibration files are in the package data.
 - The L2 directory is an argument, rather than the `l2_path` of the `spp_swp_spc_paths` COMMON block, and the `control` structure is replaced by keyword arguments.
 - A given `savefile` is not replaced if it exists, and each file is written at a temporary path and renamed when it is complete.
@@ -142,6 +143,9 @@ These behaviors of IDL are reproduced. NV5 does not document them, and they were
 - The currents, their uncertainties, and the differential charge flux density are `float64` until they are written, because the currents of the spectra are `float64`, while the effective area is `float32`, with correctly rounded `tan`, `sqrt`, and `atan`.
 - `spp_swp_spc_crosstalk_correction_factor` uses `cb` twice and not `db` in the north–south factor.
   Its factors are always computed, but are only applied with `ew_timedep_correct` or `ns_timedep_correct`, which the L1 to L2 step does not set.
+- `spp_swp_spc_crosstalk_correction_factor` sorts the crosstalk history together with the hard-coded coupling transitions, and IDL's unstable `sort` would order ties arbitrarily.
+  No time in the packaged history equals a transition (the closest are 10080 s apart), so the order does not depend on the sort.
+  This should be checked again if the history is updated.
 
 Like the original script, `Epoch` is copied by reading it as `datetime.datetime` values, which spacepy rounds to the nearest microsecond.
 So the `CDF_TIME_TT2000` values in the L2 file can differ from the L1 file by up to 500 ns.
