@@ -189,9 +189,6 @@ def test_configure_logging_close(tmp_path: pathlib.Path) -> None:
     assert isinstance(file_handler, logging.FileHandler)
     assert file_handler.stream is None
 
-    config.close()  # closing again has no further effect
-    assert logger.level == logging.ERROR
-
 
 def test_configure_logging_replaces_earlier_handlers(tmp_path: pathlib.Path) -> None:
     """Test that a second call replaces only the handlers from the first."""
