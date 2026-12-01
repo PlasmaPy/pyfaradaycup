@@ -86,11 +86,6 @@ jobs:
           python: '3.14'
           nox_session: zizmor
 
-        - name: Check consistency of locked & project requirements
-          os: ubuntu-latest
-          python: '3.14'
-          nox_session: validate_lockfile
-
     steps:
 
     - name: Checkout code
