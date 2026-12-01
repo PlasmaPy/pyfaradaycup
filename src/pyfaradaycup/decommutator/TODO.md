@@ -145,7 +145,7 @@ Most of these can be tested with `monkeypatch`, without new data files.
 
 ### Command line options
 
-- [ ] **Test the usage errors from `pfc_decommutator`**: an `--apid` that is not hexadecimal and `--stcorrect`.
+- [ ] **Test that `--stcorrect` raises an error**, unless it is removed first.
 
 ### Comparing CDF files
 
