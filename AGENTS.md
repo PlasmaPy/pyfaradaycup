@@ -60,11 +60,34 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
   - `nox -s dagster_with_coverage`: run all tests, including Dagster
     tests, with code coverage (the `tests` sessions skip Dagster tests)
   - `nox -s zizmor`: find security issues in GitHub workflows
-- Run both `nox -s tests-3.13` and `nox -s tests-3.14` when changing Python functionality.
-- Lint files with `uvx prek --quiet`.
-- If only `.md` files are changed, lint them, but skip all other checks (such
-  as tests, type checking, and documentation builds) before creating a pull
-  request.
+
+### Checks before creating a pull request
+
+Lint every change with `uvx prek --quiet`. Besides that, run only the
+checks for the kinds of files that differ from `upstream/main`. If more
+than one row applies, run the checks of each. If no row applies, run the
+tests with Python 3.14.
+
+| Changed files                                             | Checks                                      |
+| --------------------------------------------------------- | ------------------------------------------- |
+| Only `.md` files outside of `docs/source/`                | None                                        |
+| Python code in `src/`                                     | `tests-3.13`, `tests-3.14`, `typecheck`     |
+| Docstrings or comments in `src/`, with no changes to code | `tests-3.14` (for doctests), `docs`         |
+| Public API or docstrings of public objects                | `docs`                                      |
+| Only files in `tests/`                                    | The changed tests (3.13, 3.14), `typecheck` |
+| `conftest.py`                                             | `tests-3.13`, `tests-3.14`, `typecheck`     |
+| Data files in `src/pyfaradaycup/data/` or `_psp/`         | `tests-3.13`, `tests-3.14`                  |
+| Files in `docs/source/`                                   | `docs`                                      |
+| Files in `.github/workflows/`                             | `zizmor`                                    |
+| `pyproject.toml`, `uv.lock`, or `noxfile.py`              | `validate_lockfile`, and affected sessions  |
+| Dagster-related code or tests                             | `dagster_with_coverage`                     |
+
+Run each check as a nox session (for example, `nox -s tests-3.13`). To run
+only some of the tests, give their paths after `--` (for example,
+`nox -s tests-3.14 -- tests/l1_to_l2`). When only part of the code in `src/`
+changes, first run the tests of that subpackage, and then all of the tests
+once before creating the pull request. Report which checks were run, and do
+not say that a check passes if it was skipped.
 
 ## Python compatibility
 
