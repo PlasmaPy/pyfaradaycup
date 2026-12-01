@@ -20,7 +20,7 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   This gives the same results as IDL for 2026-08-03.
 - [ ] **Average the flow angles over the windows around the peak of each spectrum, as intended.** ⚠️
   `spp_swp_spc_moments` averages the peak windows of 7 consecutive spectra instead, because of how IDL's `max(..., dim=2)` returns subscripts.
-  This would change the flow angles and the differential charge flux density.
+  This would change the flow angles and the differential charge flux density (#223).
 - [ ] **Fix the bug in the north–south crosstalk correction factor after it is fixed in the original pipeline (#160).** ⚠️
   `spp_swp_spc_crosstalk_correction_factor` uses `ca + da + cb + cb`, as in IDL, but one of the `cb` should be changed into `db`.
   Determine the size of the error, and whether fixing it changes the results appreciably.
@@ -29,13 +29,13 @@ Items marked with ⚠️ would change the numerical results, so the L2 files wou
   `spp_swp_spc_split_l2cdf_by_mode` checks for electron flux angle spectra instead, as IDL does.
 - [ ] **Check whether the overwritten cosine in `spp_swp_spc_sincosgain2curr` is intentional, and handle it cleanly.** ⚠️
   IDL's `c = sen eq 'c'` overwrites the cosine argument, so the cosine DN of APIDs 351 and 353 are never used.
-  If that is intended, remove the `c` argument; if not, use the cosine DN, which would change the currents of APIDs 351 and 353 (#155).
+  If that is intended, remove the `c` argument; if not, use the cosine DN, which would change the currents of APIDs 351 and 353 (#155, #221).
 - [ ] **Decide whether to keep rounding `Epoch` of the L2 housekeeping files to the nearest microsecond.**
   Like the original script, `swp_spc_l12l2_35f` reads `Epoch` as `datetime.datetime` values, which spacepy rounds to the nearest microsecond, while the current–voltage–time series keep nanoseconds.
   Check whether a few hundred nanoseconds matter, compared with the time between measurements (#153, #155).
   `test_convert_one_rounds_epoch_to_microseconds` will need to be changed if `Epoch` is not rounded.
 - [ ] **Check whether never storing the highest-numbered cycle in `spp_swp_spc_ivt_to_spectra` is intended, or a bug.** ⚠️
-  The rows of the spectra are for cycles 0 to `max(cyclenum) - 1`, so the last cycle of each day is dropped (#156, #157).
+  The rows of the spectra are for cycles 0 to `max(cyclenum) - 1`, so the last cycle of each day is dropped (#156, #157, #222).
 - [ ] **Check that a main L2 file with only one spectrum should not be split** by `spp_swp_spc_split_l2cdf_by_mode` (#158).
 - [ ] **Decide whether to implement the full scan sequence for data before 2019-09-18.**
   `spp_swp_spc_fullscanseqlookup` raises `NotImplementedError` for these dates, where IDL stops.
