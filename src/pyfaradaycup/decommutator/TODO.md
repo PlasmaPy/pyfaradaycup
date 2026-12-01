@@ -129,7 +129,6 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 
 Most of these can be tested with `monkeypatch`, without new data files.
 
-- [ ] **Test that an L0.5 CDF file that already exists without `overwrite`** raises `FileExistsError` and leaves the file unchanged.
 - [ ] **Test that a leap second or SCLK kernel that is missing or cannot be loaded** raises `RuntimeError`.
 - [ ] **Test that APID 0x07B, an APID with no packets, and an APID other than the one requested with `apidreq`** are each skipped.
 
