@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import datetime
+import pathlib
 import shutil
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pytest
@@ -12,18 +13,33 @@ from spacepy import pycdf
 
 from pyfaradaycup import _cdf_description
 from pyfaradaycup._cdf_description import describe_cdf, description_path, skeleton_dir
-
-if TYPE_CHECKING:
-    import pathlib
+from pyfaradaycup.decommutator import _l0_to_l05
+from pyfaradaycup.l1_to_l2._spp_swp_spc_spectra_to_l2cdf import L2_SKELETON
+from pyfaradaycup.l1_to_l2.swp_spc_l12l2_35f import SKELETON_35F
+from pyfaradaycup.l2_to_l3._spp_swp_spc_write_l3_spci_cdf import L3_SKELETON
 
 SKELETONS = sorted(skeleton_dir.glob("*.cdf"))
 
 REGENERATE = "uv run python -m pyfaradaycup._cdf_description"
 
 
-def test_skeletons_found() -> None:
-    """Test that the skeleton CDF files are found."""
-    assert SKELETONS
+# The L0.5 to L1 step makes the same names, psp_swp_spc_l1_<apid>_skeleton.cdf,
+# as the decommutator, so its skeletons for the same APIDs are included.
+REQUIRED_SKELETONS = [
+    *(
+        pathlib.Path(_l0_to_l05._get_newest_skeleton(apid))
+        for apid in _l0_to_l05._cdf_procedures()
+    ),
+    SKELETON_35F,
+    L2_SKELETON,
+    L3_SKELETON,
+]
+
+
+@pytest.mark.parametrize("skeleton", REQUIRED_SKELETONS, ids=lambda path: path.name)
+def test_required_skeleton_exists(skeleton: pathlib.Path) -> None:
+    """Test that each skeleton CDF file that the code uses is in the package."""
+    assert skeleton in SKELETONS
 
 
 @pytest.mark.parametrize("skeleton", SKELETONS, ids=lambda path: path.name)
