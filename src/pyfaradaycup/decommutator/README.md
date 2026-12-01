@@ -27,3 +27,9 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than `p
 Each CDF is written at a hidden temporary path in the same directory, like `.0523462910_4_EA_APID352_L1.<random>.tmp.cdf`, and renamed when it is complete.
 An existing CDF is replaced only by a complete one, so it is kept if writing the new one fails.
 A run that is killed while writing a CDF can still leave a temporary file behind, but never an incomplete file with the final name.
+
+## Converting spacecraft clock times
+
+`_secsubsec2scet` converts the clock times of packets to ephemeris times (TDB), in nanoseconds past J2000, with the PSP clock kernel.
+The subseconds (in units of 1/65536 s in SWEAP packets, and 1/256 s in spacecraft packets) are truncated to the 1/50000 s ticks of the clock kernel, as in the original code, so a time can be early by up to 20 µs.
+`tests/decommutator/test_secsubsec2scet.py` compares the times with records in the clock kernel.

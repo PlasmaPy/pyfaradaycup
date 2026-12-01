@@ -94,11 +94,8 @@ None of the code used with `--spacecraft` is tested, so a change could alter the
 
 ### Conversion to time
 
-- [ ] **Test `_secsubsec2scet` against known pairs of spacecraft clock and ephemeris times.**
-  Test both SWEAP packets (subseconds in units of 1/65536 s) and spacecraft packets (`spacecraft=True`, subseconds in units of 1/256 s).
-  The spacecraft case is not run by any test.
-  The subseconds are converted to the 1/50000 s ticks of the PSP clock kernel with `int`, which truncates rather than rounds, so a time can be early by up to 20 µs.
-  A test would show whether this is intended.
+- [ ] **Decide whether `_secsubsec2scet` should round the subseconds rather than truncate them.** ⚠️
+  The subseconds are converted to the 1/50000 s ticks of the PSP clock kernel with `int`, as in the original code, so a time can be early by up to 20 µs.
 
 ### Expanding packets into measurements
 
