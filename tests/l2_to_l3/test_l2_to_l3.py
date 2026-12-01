@@ -402,7 +402,6 @@ def test_usage_error(tmp_path: Path) -> None:
     assert "cannot be used together" in result.output
 
 
-@pytest.mark.slow
 def test_l2_to_l3_matches_idl(  # ruff:ignore[PLR0913]
     tmp_path: Path,
     l2_dir: Path,
