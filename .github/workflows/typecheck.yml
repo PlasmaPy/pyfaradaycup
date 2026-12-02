@@ -13,6 +13,8 @@ on:
   pull_request:
     paths:
     - '**.py'
+    - '**.pyi'
+    - '**.ipynb'
     - pyproject.toml
     - uv.lock
   push:
@@ -22,6 +24,8 @@ on:
     - v*.*.*
     paths:
     - '**.py'
+    - '**.pyi'
+    - '**.ipynb'
     - pyproject.toml
     - uv.lock
   schedule:
