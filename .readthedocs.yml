@@ -30,8 +30,11 @@ build:
     post_create_environment:
     - uv tool install nox --with=nox-uv
 
+    # The docs and htmlzip Nox sessions install the requirements into
+    # their own environment, so nothing needs to be installed here. This
+    # job overrides the default install step instead of being omitted.
     install:
-    - UV_PROJECT_ENVIRONMENT="${READTHEDOCS_VIRTUALENV_PATH}" uv sync --frozen --group docs
+    - echo "Requirements are installed by Nox"
 
     build:
       html:
