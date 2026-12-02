@@ -30,9 +30,9 @@ dependencies = [
   "spiceypy>=6",
 ]
 scripts.l05_to_l1 = "pyfaradaycup.l05_to_l1.main:l05_to_l1"
+scripts.l0_to_l05 = "pyfaradaycup.decommutator.main:l0_to_l05"
 scripts.l1_to_l2 = "pyfaradaycup.l1_to_l2.main:l1_to_l2"
 scripts.l2_to_l3 = "pyfaradaycup.l2_to_l3.main:l2_to_l3"
-scripts.pfc_decommutator = "pyfaradaycup.decommutator.main:pfc_decommutator"
 
 [dependency-groups]
 dev = [

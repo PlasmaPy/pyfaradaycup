@@ -4,7 +4,7 @@
 Converting L0 files from Python
 =================================
 
-The :ref:`pfc_decommutator <cli>` command line tool calls
+The :ref:`l0_to_l05 <cli>` command line tool calls
 :func:`~pyfaradaycup.decommutator.l0_to_l05`, which can also be called
 directly. Calling it from Python is better suited to a pipeline such as
 Dagster than running the command line tool in a subprocess, since the
@@ -47,7 +47,7 @@ If the L0 file has no packets for any supported APID, which usually
 means that it is empty, corrupted, or not an L0 file, a
 :class:`~pyfaradaycup.decommutator.NoPacketsError` is raised and no CDF
 files are written, whatever the value of ``raise_on_failure``. The
-``pfc_decommutator`` command line tool exits with code 65 in this case,
+``l0_to_l05`` command line tool exits with code 65 in this case,
 rather than 1.
 
 Using Dagster
