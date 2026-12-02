@@ -12,6 +12,7 @@ name: Lockfile
 on:
   pull_request:
     paths:
+    - .github/workflows/validate-lockfile.yml
     - pyproject.toml
     - uv.lock
     - noxfile.py
@@ -21,6 +22,7 @@ on:
     - stable
     - v*.*.*
     paths:
+    - .github/workflows/validate-lockfile.yml
     - pyproject.toml
     - uv.lock
     - noxfile.py
