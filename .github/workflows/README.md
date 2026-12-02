@@ -13,7 +13,7 @@ The [`.github/workflows`](.) directory contains [YAML] files that describe the [
 
 ### Quality assurance
 
-- [`typecheck.yml`](./typecheck.yml) – perform static type checking with ty when Python files or requirements change
+- [`typecheck.yml`](./typecheck.yml) – perform static type checking with ty when Python files, requirements, or this workflow change
 - [`pyhc-actions.yml`](./pyhc-actions.yml) – check for interoperability with the Python in Heliophysics Community (PyHC) environment
 
 ### Security

@@ -195,9 +195,16 @@ def htmlzip(session: nox.Session) -> None:
 
 @nox_uv.session(uv_groups=["dev"])
 def typecheck(session: nox.Session) -> None:
-    """Perform static type checking with ty."""
+    """
+    Perform static type checking with ty.
+
+    If no positional arguments are provided, fixes will be applied when
+    running locally. In CI, fixes are not applied, so that any errors
+    cause the session to fail.
+    """
     session.install(".")
-    session.run("ty", "check", *session.posargs or ["--fix"])
+    default_options = [] if RUNNING_ON_CI else ["--fix"]
+    session.run("ty", "check", *(session.posargs or default_options))
 
 
 @nox.session
