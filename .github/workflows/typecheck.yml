@@ -1,0 +1,62 @@
+# Perform static type checking.
+#
+# The path filters apply to pull requests and to pushes to branches.
+# Weekly and manual runs are not filtered.
+#
+# To run this check locally, use
+#
+#    uvx nox -s typecheck
+
+name: Type checking
+
+on:
+  pull_request:
+    paths:
+    - '**.py'
+    - pyproject.toml
+    - uv.lock
+  push:
+    branches:
+    - main
+    - stable
+    - v*.*.*
+    paths:
+    - '**.py'
+    - pyproject.toml
+    - uv.lock
+  schedule:
+  - cron: 57 11 * * 1    # run weekly
+  workflow_dispatch:
+
+permissions: {}  # disable all GitHub permissions for the workflow
+
+# When a pull request is updated, cancel the runs for its earlier commits.
+# Other runs are in their own group so that they are never canceled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+
+  typecheck:
+    name: Static type checking with ty, Python 3.14, Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.4.0
+      with:
+        python-version: '3.14'
+        enable-cache: true  # zizmor: ignore[cache-poisoning]
+        cache-suffix: typecheck-3.14-${{ runner.os }}
+
+    - name: Run Nox session typecheck
+      shell: bash -el {0}
+      run: uv run noxfile.py --session typecheck
