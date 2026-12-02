@@ -44,6 +44,8 @@ data_dir = repo_root / "_psp" / "data"
 ssr_dir = data_dir / "sci" / "sweap" / "raw" / "ssr"
 l05_dir = data_dir / "sci" / "sweap" / "spc" / "L05"
 l0file = ssr_dir / "2026" / "215" / "0523462910_4_EA"
+sc_l0_dir = repo_root / "_psp" / "moc_data_products" / "level_zero_telemetry"
+sc_l05_dir = data_dir / "sc_hsk" / "L05"
 
 
 def _sha256(path: Path) -> str:
@@ -89,30 +91,67 @@ def test_l0_to_l05_cli(
 
     for apid in apids:
         cdf_file = f"{tag}_APID{apid}_L1.cdf"
+        _assert_l05_cdf_matches(
+            tmp_path / f"APID{apid}" / cdf_file,
+            l05_dir / "2026" / "08" / f"APID{apid}" / cdf_file,
+            cdf_metadata,
+        )
 
-        l05_cdf_expected = str(l05_dir / "2026" / "08" / f"APID{apid}" / cdf_file)
-        l05_cdf_actual = str(tmp_path / f"APID{apid}" / cdf_file)
 
-        # Keep times as datetime64[ns] rather than converting to unix time,
-        # which cdflib rounds to the nearest microsecond, so that the full
-        # nanosecond precision of CDF_TIME_TT2000 is compared.
-        expected = cdflib.xarray.cdf_to_xarray(l05_cdf_expected)
-        actual = cdflib.xarray.cdf_to_xarray(l05_cdf_actual)
+def _assert_l05_cdf_matches(
+    actual_path: Path,
+    expected_path: Path,
+    cdf_metadata: Callable[[str], dict[str, Any]],
+) -> None:
+    """Check that an L0.5 CDF file is identical to the expected one."""
+    # Keep times as datetime64[ns] rather than converting to unix time,
+    # which cdflib rounds to the nearest microsecond, so that the full
+    # nanosecond precision of CDF_TIME_TT2000 is compared.
+    expected = cdflib.xarray.cdf_to_xarray(str(expected_path))
+    actual = cdflib.xarray.cdf_to_xarray(str(actual_path))
 
-        # Attributes, which hold the CDF global and variable attributes, are
-        # compared too, but dtypes are not.
+    # Attributes, which hold the CDF global and variable attributes, are
+    # compared too, but dtypes are not.
+    with pytest_check.check:
+        xarray.testing.assert_identical(actual, expected)
+    for name, variable in expected.variables.items():
         with pytest_check.check:
-            xarray.testing.assert_identical(actual, expected)
-        for name, variable in expected.variables.items():
-            with pytest_check.check:
-                assert actual[name].dtype == variable.dtype, (apid, name)
+            assert actual[name].dtype == variable.dtype, (actual_path.name, name)
 
-        # Compare the CDF metadata that is lost in the conversion to xarray.
-        expected_metadata = cdf_metadata(l05_cdf_expected)
-        actual_metadata = cdf_metadata(l05_cdf_actual)
-        for key, value in expected_metadata.items():
-            with pytest_check.check:
-                assert actual_metadata[key] == value, (apid, key)
+    # Compare the CDF metadata that is lost in the conversion to xarray.
+    expected_metadata = cdf_metadata(str(expected_path))
+    actual_metadata = cdf_metadata(str(actual_path))
+    for key, value in expected_metadata.items():
+        with pytest_check.check:
+            assert actual_metadata[key] == value, (actual_path.name, key)
+
+
+def test_l0_to_l05_spacecraft(
+    tmp_path: Path, cdf_metadata: Callable[[str], dict[str, Any]]
+) -> None:
+    """
+    Test the conversion of a gzipped PTP file of spacecraft housekeeping
+    packets, which has 3 packets of each spacecraft APID.
+    """
+    tag = "hsk_spp_2026215_01"
+    sc_l0file = sc_l0_dir / "2026" / "215" / f"{tag}.ptp.gz"
+
+    result = l0_to_l05(sc_l0file, l05dir=tmp_path, spacecraft=True, ptp=True, gzip=True)
+
+    apids = [0x081, 0x254, 0x256, 0x257, 0x262]
+    assert sorted(result.cdf_files) == apids
+    assert result.failures == {0x07B: "CDFs for APID 0x07b are not implemented"}
+    assert result.packet_counts == dict.fromkeys([*apids, 0x07B], 3)
+
+    for apid in apids:
+        # The .ptp.gz extensions are both removed from the file name
+        cdf_file = f"{tag}_APID{apid:03X}_L1.cdf"
+        assert result.cdf_files[apid] == tmp_path / f"APID{apid:03X}" / cdf_file
+        _assert_l05_cdf_matches(
+            result.cdf_files[apid],
+            sc_l05_dir / f"APID{apid:03X}" / "2026" / cdf_file,
+            cdf_metadata,
+        )
 
 
 def test_l0_to_l05_cli_logs_exception(tmp_path: Path) -> None:
