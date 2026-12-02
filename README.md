@@ -40,3 +40,7 @@ An open source Python package for data reduction and analysis of Faraday Cup mea
    ```
 
    The `-e` is short for `--editable`.
+
+## Development
+
+Short-term tasks are listed in [`TODO.md`](TODO.md).
