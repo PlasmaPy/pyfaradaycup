@@ -65,4 +65,4 @@ jobs:
 
     - name: Run Nox session typecheck
       shell: bash -el {0}
-      run: uv run noxfile.py --session typecheck
+      run: uv run --locked noxfile.py --session typecheck

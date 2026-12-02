@@ -92,7 +92,7 @@ jobs:
 
     - name: Run Nox session ${{ matrix.nox_session }}
       shell: bash -el {0}
-      run: uv run noxfile.py --session '${{ matrix.nox_session }}'
+      run: uv run --locked noxfile.py --session '${{ matrix.nox_session }}'
 
     - name: Upload coverage reports to Codecov
       if: ${{ matrix.nox_session == 'dagster_with_coverage' }}
@@ -130,4 +130,4 @@ jobs:
 
     - name: Run Nox session tests-3.14
       shell: bash -el {0}
-      run: uv run noxfile.py --session 'tests-3.14'
+      run: uv run --locked noxfile.py --session 'tests-3.14'

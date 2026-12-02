@@ -207,38 +207,50 @@ def typecheck(session: nox.Session) -> None:
     session.run("ty", "check", *(session.posargs or default_options))
 
 
-@nox.session
+@nox.session(venv_backend="none")
 def validate_lockfile(session: nox.Session) -> None:
     """
-    Ensure that uv.lock is consistent with pyproject.toml.
+    Ensure that the lockfiles are consistent with their requirements.
+
+    ``uv.lock`` locks the requirements in ``pyproject.toml``, and
+    ``noxfile.py.lock`` locks the inline script metadata at the top of
+    ``noxfile.py``, which ``uv run noxfile.py`` installs.
 
     This check is normally performed locally when running pre-commit or
     prek. Because pre-commit.ci blocks network access, this check is
     instead done in CI via a GitHub workflow that calls this session.
+    In CI, Nox is run with ``uv run --locked noxfile.py``, which also
+    fails when ``noxfile.py.lock`` is inconsistent with ``noxfile.py``.
     """
     if RUNNING_ON_CI:
         errmsg = (
-            "The Python environments in file 'uv.lock' are inconsistent "
-            "with the requirements defined in 'pyproject.toml'. "
+            "The Python environments in file '{lockfile}' are inconsistent "
+            "with the requirements defined in '{source}'. "
             "After installing Nox, this problem can be fixed by running "
             "`nox -s validate_lockfile` in the top-level directory of "
             "your clone of the repository, and then pushing the updated "
-            "'uv.lock' to GitHub. "
+            "'{lockfile}' to GitHub. "
         )
     else:
         errmsg = (
-            "File 'uv.lock' has been updated for consistency with the "
-            "requirements defined in 'pyproject.toml'."
+            "File '{lockfile}' has been updated for consistency with the "
+            "requirements defined in '{source}'."
         )
 
     # In CI, check the lockfile rather than updating it, since `uv lock`
     # succeeds after updating an inconsistent lockfile.
     check_option = ["--check"] if RUNNING_ON_CI else []
 
-    try:
-        session.run("uv", "lock", "--no-progress", *check_option)
-    except nox.command.CommandFailed:
-        session.error(errmsg)
+    lock_commands = {
+        ("uv.lock", "pyproject.toml"): [],
+        ("noxfile.py.lock", "noxfile.py"): ["--script", "noxfile.py"],
+    }
+
+    for (lockfile, source), script_options in lock_commands.items():
+        try:
+            session.run("uv", "lock", "--no-progress", *script_options, *check_option)
+        except nox.command.CommandFailed:
+            session.error(errmsg.format(lockfile=lockfile, source=source))
 
 
 @nox.session
