@@ -224,8 +224,12 @@ def validate_lockfile(session: nox.Session) -> None:
             "requirements defined in 'pyproject.toml'."
         )
 
+    # In CI, check the lockfile rather than updating it, since `uv lock`
+    # succeeds after updating an inconsistent lockfile.
+    check_option = ["--check"] if RUNNING_ON_CI else []
+
     try:
-        session.run("uv", "lock", "--no-progress")
+        session.run("uv", "lock", "--no-progress", *check_option)
     except nox.command.CommandFailed:
         session.error(errmsg)
 
