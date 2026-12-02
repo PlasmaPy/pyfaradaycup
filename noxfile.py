@@ -193,10 +193,15 @@ def htmlzip(session: nox.Session) -> None:
     session.log(f"The htmlzip was placed in: {readthedocs_output / 'htmlzip'}")
 
 
-@nox_uv.session(uv_groups=["dev"])
+@nox_uv.session(uv_groups=["typecheck", "test", "nox"])
 def typecheck(session: nox.Session) -> None:
     """
     Perform static type checking with ty.
+
+    Besides ty, this session installs the dependencies imported by the
+    package (``src/``), the tests (``test`` group), and ``noxfile.py``
+    (``nox`` group). Dagster is not installed, since the tests import it
+    with ``pytest.importorskip``.
 
     If no positional arguments are provided, fixes will be applied when
     running locally. In CI, fixes are not applied, so that any errors
