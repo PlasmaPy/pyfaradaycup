@@ -14,6 +14,7 @@ on:
     paths:
     - .github/**
     - noxfile.py
+    - uv.lock
   push:
     branches:
     - main
@@ -22,6 +23,7 @@ on:
     paths:
     - .github/**
     - noxfile.py
+    - uv.lock
   schedule:
   - cron: 57 11 * * 1    # run weekly
   workflow_dispatch:
