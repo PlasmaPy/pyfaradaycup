@@ -148,6 +148,10 @@ repos:
     # `--no-index`, and/or `--check` flags
   - id: uv-lock
     name: uv-lock (skipped in CI; use `nox -s validate_lockfile` for problems)
+  - id: uv-lock
+    name: uv-lock for noxfile.py (skipped in CI; use `nox -s validate_lockfile` for problems)
+    args: [--script, noxfile.py]
+    files: ^noxfile\.py(\.lock)?$
 
 - repo: https://github.com/hukkin/mdformat
   rev: 1.0.0

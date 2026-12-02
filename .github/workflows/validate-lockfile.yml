@@ -1,4 +1,5 @@
-# Check that uv.lock is consistent with pyproject.toml.
+# Check that uv.lock is consistent with pyproject.toml, and that
+# noxfile.py.lock is consistent with the script metadata in noxfile.py.
 #
 # The path filters apply to pull requests and to pushes to branches.
 # Weekly and manual runs are not filtered.
@@ -16,6 +17,7 @@ on:
     - pyproject.toml
     - uv.lock
     - noxfile.py
+    - noxfile.py.lock
   push:
     branches:
     - main
@@ -26,6 +28,7 @@ on:
     - pyproject.toml
     - uv.lock
     - noxfile.py
+    - noxfile.py.lock
   schedule:
   - cron: 57 11 * * 1    # run weekly
   workflow_dispatch:
@@ -60,5 +63,5 @@ jobs:
         cache-suffix: validate_lockfile-3.14-${{ runner.os }}
 
     - name: Run Nox session validate_lockfile
-      shell: bash -el {0}
-      run: uv run noxfile.py --session validate_lockfile
+      shell: bash
+      run: uv run --locked noxfile.py --session validate_lockfile

@@ -14,6 +14,7 @@ on:
     paths:
     - .github/**
     - noxfile.py
+    - noxfile.py.lock
     - uv.lock
   push:
     branches:
@@ -23,6 +24,7 @@ on:
     paths:
     - .github/**
     - noxfile.py
+    - noxfile.py.lock
     - uv.lock
   schedule:
   - cron: 57 11 * * 1    # run weekly
@@ -61,5 +63,5 @@ jobs:
         cache-suffix: zizmor-3.14-${{ runner.os }}
 
     - name: Run Nox session zizmor
-      shell: bash -el {0}
-      run: uv run noxfile.py --session zizmor
+      shell: bash
+      run: uv run --locked noxfile.py --session zizmor
