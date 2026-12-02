@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__all__ = ["pfc_decommutator"]
+__all__ = ["l0_to_l05"]
 
 import datetime
 import logging
@@ -12,11 +12,8 @@ import re
 import click
 
 from pyfaradaycup._logging import configure_logging, console_level
-from pyfaradaycup.decommutator._l0_to_l05 import (
-    NoPacketsError,
-    _share_kernels,
-    l0_to_l05,
-)
+from pyfaradaycup.decommutator import _l0_to_l05
+from pyfaradaycup.decommutator._l0_to_l05 import NoPacketsError, _share_kernels
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +114,7 @@ def _log_file_path(logdir: pathlib.Path | None, l0file: pathlib.Path) -> pathlib
     return pathlib.Path("." if logdir is None else logdir) / name
 
 
-@click.command(name="pfc_decommutator")
+@click.command(name="l0_to_l05")
 @click.version_option(package_name="pyfaradaycup")
 @click.option(
     "-v",
@@ -196,7 +193,7 @@ def _log_file_path(logdir: pathlib.Path | None, l0file: pathlib.Path) -> pathlib
     metavar="L0PATH",
     type=click.Path(path_type=pathlib.Path),
 )
-def pfc_decommutator(  # ruff:ignore[PLR0913]
+def l0_to_l05(  # ruff:ignore[PLR0913]
     *,
     verbose: int,
     quiet: bool,
@@ -224,7 +221,7 @@ def pfc_decommutator(  # ruff:ignore[PLR0913]
     to the screen:
 
     \b
-        pfc_decommutator \\
+        l0_to_l05 \\
             --l05dir=/path/to/l05dir \\
             --logdir=/path/to/logdir \\
             -v \\
@@ -315,7 +312,9 @@ def _convert(  # ruff:ignore[PLR0913]
         logger.info("Writing log file %s", log_file)
         _warn_about_ineffective_options(recursive=recursive)
         try:
-            result = l0_to_l05(
+            # The function rather than the command in this module, which
+            # has the same name
+            result = _l0_to_l05.l0_to_l05(
                 l0file=l0file,
                 l05dir=l05dir,
                 spacecraft=spacecraft,
@@ -338,4 +337,4 @@ def _convert(  # ruff:ignore[PLR0913]
 
 
 if __name__ == "__main__":
-    pfc_decommutator()
+    l0_to_l05()

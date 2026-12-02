@@ -27,7 +27,7 @@ EXIT_NO_DATA = 65
 The exit code when no L0.5 files have SPC data for a date.
 
 This is ``EX_DATAERR`` from ``sysexits.h``, which is also the exit code
-of ``pfc_decommutator`` for an L0 file with no packets.
+of the ``l0_to_l05`` command for an L0 file with no packets.
 """
 
 

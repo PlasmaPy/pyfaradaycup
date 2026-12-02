@@ -15,5 +15,9 @@ The [`.github/workflows`](.) directory contains [YAML] files that describe the [
 
 - [`pyhc-actions.yml`](./pyhc-actions.yml) – check for interoperability with the Python in Heliophysics Community (PyHC) environment
 
+### Security
+
+- [`zizmor.yml`](./zizmor.yml) – find potential security vulnerabilities in GitHub workflows when files in `.github/` `noxfile.py`, or `uv.lock` change
+
 [github actions]: https://docs.github.com/en/actions
 [yaml]: https://en.wikipedia.org/wiki/YAML

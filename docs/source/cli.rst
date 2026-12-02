@@ -4,8 +4,8 @@
 Command line tools
 ==================
 
-.. click:: pyfaradaycup.decommutator.main:pfc_decommutator
-   :prog: pfc_decommutator
+.. click:: pyfaradaycup.decommutator.main:l0_to_l05
+   :prog: l0_to_l05
 
 .. click:: pyfaradaycup.l05_to_l1.main:l05_to_l1
    :prog: l05_to_l1
