@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from spacepy import pycdf
 
+from pyfaradaycup.l1_to_l2 import _spp_swp_spc_ivt_to_spectra
 from pyfaradaycup.l1_to_l2._spp_swp_spc_ivt_to_spectra import (
     FILL,
     MAX_WINDOWS,
@@ -147,6 +148,72 @@ def test_ivt_to_spectra_non_contiguous_cycle(make_ivt: Callable[..., Ivt]) -> No
     with pytest.raises(ValueError, match="span 15 windows"):
         spp_swp_spc_ivt_to_spectra(
             make_ivt(list(range(1, len(mv_lo) + 1)), mv_lo=mv_lo)
+        )
+
+
+def _set_cycles(monkeypatch: pytest.MonkeyPatch, cyclenum: list[int]) -> None:
+    """
+    Make `spp_swp_spc_parse_cycles` return ``cyclenum``, so that the
+    spectra are made from cycles that are hard to get from voltages.
+    """
+    monkeypatch.setattr(
+        _spp_swp_spc_ivt_to_spectra,
+        "spp_swp_spc_parse_cycles",
+        lambda _v, _mode: np.array(cyclenum, dtype=np.uint32),
+    )
+
+
+def test_ivt_to_spectra_skips_cycle_spanning_too_many_windows(
+    make_ivt: Callable[..., Ivt], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that, as in IDL, a cycle whose samples span more than 129 windows
+    is skipped, rather than raising an error like a shorter span that is
+    longer than the longest cycle.
+    """
+    # Cycle 0 has the first and last samples, which span 140 windows
+    cyclenum = [0] + [1] * 100 + [2] * 38 + [0]
+    _set_cycles(monkeypatch, cyclenum)
+    n = len(cyclenum)
+    spectra = spp_swp_spc_ivt_to_spectra(make_ivt(list(range(1, n + 1))))
+    # Row 0 is left empty and removed, and cycle 2 is not stored
+    assert spectra.time.shape == (1, 100)
+    assert spectra.time[0].tolist() == list(range(2, 102))
+
+
+def test_ivt_to_spectra_no_valid_spectra(
+    make_ivt: Callable[..., Ivt], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that an error is raised when every spectrum is fill."""
+    _set_cycles(monkeypatch, [1, 1, 2, 2, 3])
+    with pytest.raises(ValueError, match="no spectra with valid times and voltages"):
+        spp_swp_spc_ivt_to_spectra(make_ivt([FILL] * 5, mv_lo=[FILL] * 5))
+
+
+def test_ivt_to_spectra_one_spectrum(
+    make_ivt: Callable[..., Ivt], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that a single spectrum, which cannot be a region, is kept."""
+    _set_cycles(monkeypatch, [0, 0, 0, 1])
+    spectra = spp_swp_spc_ivt_to_spectra(make_ivt([1, 2, 3, 4], famode=[1, 0, 0, 0]))
+    assert spectra.time.tolist() == [[1, 2, 3]]
+    assert spectra.famode.tolist() == [0]
+
+
+def test_ivt_to_spectra_famode_run_ends_at_last_spectrum(
+    make_ivt: Callable[..., Ivt], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that, as in IDL, an error is raised when a run of flux angle
+    spectra ends at the last spectrum, since the spectrum after it is
+    checked.
+    """
+    cyclenum = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4]
+    _set_cycles(monkeypatch, cyclenum)
+    famode = [1 if cycle == 3 else 0 for cycle in cyclenum]  # ruff:ignore[PLR2004]
+    with pytest.raises(IndexError, match="ends at the last spectrum"):
+        spp_swp_spc_ivt_to_spectra(
+            make_ivt(list(range(1, len(cyclenum) + 1)), famode=famode)
         )
 
 
