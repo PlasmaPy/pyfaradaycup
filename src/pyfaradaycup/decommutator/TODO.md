@@ -5,7 +5,7 @@
 
 ## Changes needed for use in a Dagster pipeline
 
-`pfc_decommutator` can be run from Dagster as it is, but retries and parallel runs are not safe.
+The `l0_to_l05` command line tool can be run from Dagster as it is, but retries and parallel runs are not safe.
 The changes below are listed with the most important first.
 
 ### Make retries and parallel runs safe
@@ -35,7 +35,7 @@ The changes below are listed with the most important first.
   A `logging.Filter` or `logging.LoggerAdapter` could add the L0 file and APID to every record, and the file format could include them.
 - [ ] **Add an option to write the log file as JSON Lines.**
   A log file with one JSON object per line, with fields such as the time, level, logger, message, L0 file, and APID, could be searched and loaded without parsing text.
-  This could be a `log_format` argument to `configure_logging`, along with an option for `pfc_decommutator`.
+  This could be a `log_format` argument to `configure_logging`, along with an option for the `l0_to_l05` command line tool.
 - [ ] **Allow logging from more than one process.**
   If L0 files are ever converted in parallel within one Python program, for example with `concurrent.futures.ProcessPoolExecutor`, several processes writing to the same log file can interleave their lines.
   `logging.handlers.QueueHandler` and `logging.handlers.QueueListener` let each worker send its records to one process that writes them.
