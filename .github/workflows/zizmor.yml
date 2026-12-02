@@ -36,9 +36,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-env:
-  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
 jobs:
 
   zizmor:
@@ -61,5 +58,9 @@ jobs:
         cache-suffix: zizmor-3.14-${{ runner.os }}
 
     - name: Run Nox session zizmor
+      # Some zizmor audits query the GitHub API. With `permissions: {}`,
+      # the token can only read public data.
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       shell: bash -el {0}
       run: uv run noxfile.py --session zizmor
