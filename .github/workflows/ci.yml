@@ -53,10 +53,10 @@ jobs:
           python: '3.14'
           nox_session: tests-3.14
 
-        - name: Tests, Python 3.13, Windows
+        - name: Tests with lowest direct dependencies, Python 3.13, Windows
           os: windows-latest
           python: '3.13'
-          nox_session: tests-3.13
+          nox_session: tests_lowest_direct
 
         - name: Tests with code coverage and Dagster, Python 3.14, Ubuntu
           os: ubuntu-latest

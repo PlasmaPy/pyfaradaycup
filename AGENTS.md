@@ -55,6 +55,8 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
 - Use [nox](https://nox.thea.codes/) sessions defined in `noxfile.py`:
   - `nox -s tests-3.13`: run tests against Python 3.13
   - `nox -s tests-3.14`: run tests against Python 3.14
+  - `nox -s tests_lowest_direct`: run tests against Python 3.13 with the
+    lowest allowed versions of direct dependencies
   - `nox -s typecheck`: run static type checking
   - `nox -s docs`: build the documentation
   - `nox -s dagster_with_coverage`: run all tests, including Dagster
@@ -80,6 +82,7 @@ tests with Python 3.14.
 | Files in `docs/source/`                                   | `docs`                                      |
 | Files in `.github/workflows/`                             | `zizmor`                                    |
 | `pyproject.toml`, `uv.lock`, or `noxfile.py`              | `validate_lockfile`, and affected sessions  |
+| Lower bounds of dependencies in `pyproject.toml`          | `tests_lowest_direct`                       |
 | Dagster-related code or tests                             | `dagster_with_coverage`                     |
 
 Run each check as a nox session (for example, `nox -s tests-3.13`). To run
