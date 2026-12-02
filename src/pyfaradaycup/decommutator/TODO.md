@@ -92,15 +92,10 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 
 ### Failures that are logged but not reported
 
-- [ ] **Decide what should happen when the CDF skeleton has a variable that the data does not.**
-  `_cdf351_353_354` raises `RuntimeError`, but `_cdf352` only logs a warning.
-  A test for each function would show whether this difference is intended.
-
-### Errors in `l0_to_l05`
-
-Most of these can be tested with `monkeypatch`, without new data files.
-
-- [ ] **Test that an APID with no packets, and an APID other than the one requested with `apidreq`,** are each skipped.
+- [ ] **Decide what should happen when the CDF skeleton has a variable that the data does not, or a variable cannot be written.**
+  `_cdf35e_35f` fills a missing variable with its fill value, and `_cdf351_353_354` raises `RuntimeError`, so that the APID is recorded as a failure.
+  `_cdf352` only logs a warning in both cases, and writes the CDF file without that variable.
+  `tests/decommutator/test_l0_to_l05_errors.py` tests each of these behaviors.
 
 ### Command line options
 
