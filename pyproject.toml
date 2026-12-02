@@ -76,6 +76,12 @@ zizmor = [
   "zizmor>=1.33",
 ]
 
+[tool.uv]
+# Keep this consistent with the uv-build requirement in [build-system],
+# the uv-pre-commit rev in .pre-commit-config.yaml, and the version of
+# uv installed in .readthedocs.yml. setup-uv also reads this setting.
+required-version = ">=0.13.7,<0.14"
+
 [tool.ruff]
 target-version = "py313"
 namespace-packages = [ ".github/workflows", "docs" ]
