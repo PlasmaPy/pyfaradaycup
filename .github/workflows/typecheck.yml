@@ -12,6 +12,7 @@ name: Type checking
 on:
   pull_request:
     paths:
+    - .github/workflows/typecheck.yml
     - '**.py'
     - '**.pyi'
     - '**.ipynb'
@@ -23,6 +24,7 @@ on:
     - stable
     - v*.*.*
     paths:
+    - .github/workflows/typecheck.yml
     - '**.py'
     - '**.pyi'
     - '**.ipynb'
