@@ -59,6 +59,21 @@ def tests(session: nox.Session) -> None:
     session.run("pytest", *doctest_options, *session.posargs)
 
 
+@nox.session(python=MINPYTHON)
+def tests_lowest_direct(session: nox.Session) -> None:
+    """
+    Run tests with the lowest allowed versions of direct dependencies.
+
+    The project and the ``test`` dependency group are installed with
+    ``--resolution=lowest-direct``, which picks the lowest version of
+    each dependency that satisfies the lower bounds in pyproject.toml.
+    Indirect dependencies are resolved to their highest compatible
+    versions. This session does not use uv.lock.
+    """
+    session.install("--resolution=lowest-direct", "--group=test", ".")
+    session.run("pytest", *session.posargs)
+
+
 @nox_uv.session(uv_groups=["test", "dagster"], python=MAXPYTHON)
 def dagster_with_coverage(session: nox.Session) -> None:
     """
