@@ -14,6 +14,8 @@ on:
     paths:
     - .github/workflows/typecheck.yml
     - '**.py'
+    - '**.pyi'
+    - '**.ipynb'
     - pyproject.toml
     - uv.lock
   push:
@@ -24,6 +26,8 @@ on:
     paths:
     - .github/workflows/typecheck.yml
     - '**.py'
+    - '**.pyi'
+    - '**.ipynb'
     - pyproject.toml
     - uv.lock
   schedule:
