@@ -35,7 +35,6 @@ nox.options.sessions = ["tests-3.13", "dagster_with_coverage", "lint", "typechec
 SUPPORTED_PYTHON_VERSIONS: tuple[str, ...] = (
     "3.13",
     "3.14",
-    "3.15",
 )
 SUPPORTED_OPERATING_SYSTEMS: tuple[str, ...] = ("linux", "macos", "windows")
 

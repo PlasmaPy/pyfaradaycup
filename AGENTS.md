@@ -55,7 +55,6 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
 - Use [nox](https://nox.thea.codes/) sessions defined in `noxfile.py`:
   - `nox -s tests-3.13`: run tests against Python 3.13
   - `nox -s tests-3.14`: run tests against Python 3.14
-  - `nox -s tests-3.15`: run tests against Python 3.15, including doctests
   - `nox -s tests_lowest_direct`: run tests against Python 3.13 with the
     lowest allowed versions of direct dependencies
   - `nox -s typecheck`: run static type checking
@@ -69,17 +68,17 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
 Lint every change with `uvx prek --quiet`. Besides that, run only the
 checks for the kinds of files that differ from `upstream/main`. If more
 than one row applies, run the checks of each. If no row applies, run the
-tests with Python 3.15.
+tests with Python 3.14.
 
 | Changed files                                             | Checks                                      |
 | --------------------------------------------------------- | ------------------------------------------- |
 | Only `.md` files outside of `docs/source/`                | None                                        |
-| Python code in `src/`                                     | `tests-3.13`, `tests-3.15`, `typecheck`     |
-| Docstrings or comments in `src/`, with no changes to code | `tests-3.15` (for doctests), `docs`         |
+| Python code in `src/`                                     | `tests-3.13`, `tests-3.14`, `typecheck`     |
+| Docstrings or comments in `src/`, with no changes to code | `tests-3.14` (for doctests), `docs`         |
 | Public API or docstrings of public objects                | `docs`                                      |
-| Only files in `tests/`                                    | The changed tests (3.13, 3.15), `typecheck` |
-| `conftest.py`                                             | `tests-3.13`, `tests-3.15`, `typecheck`     |
-| Data files in `src/pyfaradaycup/data/` or `_psp/`         | `tests-3.13`, `tests-3.15`                  |
+| Only files in `tests/`                                    | The changed tests (3.13, 3.14), `typecheck` |
+| `conftest.py`                                             | `tests-3.13`, `tests-3.14`, `typecheck`     |
+| Data files in `src/pyfaradaycup/data/` or `_psp/`         | `tests-3.13`, `tests-3.14`                  |
 | Files in `docs/source/`                                   | `docs`                                      |
 | Files in `.github/workflows/`                             | `zizmor`                                    |
 | `pyproject.toml`, `uv.lock`, or `noxfile.py`              | `validate_lockfile`, and affected sessions  |
@@ -88,7 +87,7 @@ tests with Python 3.15.
 
 Run each check as a nox session (for example, `nox -s tests-3.13`). To run
 only some of the tests, give their paths after `--` (for example,
-`nox -s tests-3.15 -- tests/l1_to_l2`). When only part of the code in `src/`
+`nox -s tests-3.14 -- tests/l1_to_l2`). When only part of the code in `src/`
 changes, first run the tests of that subpackage, and then all of the tests
 once before creating the pull request. Report which checks were run, and do
 not say that a check passes if it was skipped.
@@ -120,7 +119,7 @@ not say that a check passes if it was skipped.
   `moc_data_products` directory.
 - Warnings are treated as errors during tests.
 - Doctests in `src/pyfaradaycup/` run only in the session for the newest
-  supported Python version (`nox -s tests-3.15`), so examples in
+  supported Python version (`nox -s tests-3.14`), so examples in
   docstrings must pass there.
 
 ## Conventions
