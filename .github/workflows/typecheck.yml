@@ -64,5 +64,5 @@ jobs:
         cache-suffix: typecheck-3.14-${{ runner.os }}
 
     - name: Run Nox session typecheck
-      shell: bash -el {0}
+      shell: bash
       run: uv run noxfile.py --session typecheck

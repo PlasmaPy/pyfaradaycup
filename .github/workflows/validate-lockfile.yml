@@ -60,5 +60,5 @@ jobs:
         cache-suffix: validate_lockfile-3.14-${{ runner.os }}
 
     - name: Run Nox session validate_lockfile
-      shell: bash -el {0}
+      shell: bash
       run: uv run noxfile.py --session validate_lockfile

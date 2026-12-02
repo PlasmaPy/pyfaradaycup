@@ -91,7 +91,7 @@ jobs:
         cache-suffix: ${{ matrix.nox_session }}-${{ matrix.python }}-${{ runner.os }}
 
     - name: Run Nox session ${{ matrix.nox_session }}
-      shell: bash -el {0}
+      shell: bash
       run: uv run noxfile.py --session '${{ matrix.nox_session }}'
 
     - name: Upload coverage reports to Codecov
@@ -129,5 +129,5 @@ jobs:
         cache-suffix: tests-3.14-3.14-${{ runner.os }}
 
     - name: Run Nox session tests-3.14
-      shell: bash -el {0}
+      shell: bash
       run: uv run noxfile.py --session 'tests-3.14'
