@@ -263,10 +263,12 @@ def build(session: nox.Session) -> None:
     """
     Build the source distribution (sdist) and wheel.
 
-    The sdist and wheel are deposited into the dist/ directory.
+    The sdist and wheel are deposited into the dist/ directory. The
+    build backend is installed by ``uv build`` in an isolated
+    environment. Because of ``--no-sources``, the build ignores any
+    ``[tool.uv.sources]``, as a build for publishing on PyPI would.
     """
-    session.install("uv_build")
-    session.run("uv", "build", *session.posargs)
+    session.run("uv", "build", "--no-sources", *session.posargs)
     session.notify("check_build")
 
 
