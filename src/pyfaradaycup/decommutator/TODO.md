@@ -49,14 +49,19 @@ The changes below are listed with the most important first.
 
 ## Tests to add
 
-The end-to-end test in `tests/decommutator/test_decommutator.py` converts one instrument L0 file (`_psp/data/sci/sweap/raw/ssr/2026/215/0523462910_4_EA`) and compares the L0.5 CDF files with the expected ones, with no tolerance.
-This protects the usual path for SPC instrument packets, but about a third of the code in this directory is never run by the tests.
-Most of it is in the spacecraft housekeeping path, in the handling of unusual packets, and in the handling of errors.
+The end-to-end tests in `tests/decommutator/test_decommutator.py` convert one instrument L0 file (`_psp/data/sci/sweap/raw/ssr/2026/215/0523462910_4_EA`) and one spacecraft housekeeping L0 file, and compare the L0.5 CDF files with the expected ones, with no tolerance.
+This protects the usual paths for SPC instrument and spacecraft housekeeping packets.
+Most of the code that the tests never run is in the handling of unusual packets and files, and in the handling of errors.
 The tests below are listed with the most important first.
 
 ### Spacecraft housekeeping files
 
-None of the code used with `--spacecraft` is tested, so a change could alter the CDF files for APIDs 0x081, 0x1DE, 0x254, 0x256, 0x257, and 0x262 without any test failing.
+`test_l0_to_l05_spacecraft` converts a small gzipped PTP file of spacecraft housekeeping packets (`_psp/moc_data_products/level_zero_telemetry/2026/215/hsk_spp_2026215_01.ptp.gz`) and compares the CDF files for APIDs 0x081, 0x254, 0x256, 0x257, and 0x262 with the expected ones.
+APID 0x1DE is not tested, and neither is the handling of unusual definition files or of a CCSDS header from which the flight software version cannot be found.
+
+- [ ] **Test how `_read_file_sc` chooses the spacecraft housekeeping definition file.**
+  When the first CCSDS header is not as expected, the date is taken from a `<year>/<day of year>` part of the path, and if there is none, the newest definition file is used.
+  Also test `ptp=False`, which finds packets from their lengths in the definition file, and a file with no packets.
 
 - [ ] **Test `_get_layout_sc` with small definition files.**
   Include a field written as `mnemonic[N]`, which is treated as `N` bytes long.
@@ -95,12 +100,7 @@ Both accept `nocdf=True`, which returns the expanded data without writing a CDF 
 
 Most of these can be tested with `monkeypatch`, without new data files.
 
-- [ ] **Test that APID 0x07B, an APID with no packets, and an APID other than the one requested with `apidreq`** are each skipped.
-
-### Reading files
-
-- [ ] **Test that a compressed PTP file name** (such as `*.ptp.gz`) gives CDF file names without `.ptp` in them.
-  `l0_to_l05` removes a second extension only when the first one leaves a name ending in `ptp`.
+- [ ] **Test that an APID with no packets, and an APID other than the one requested with `apidreq`,** are each skipped.
 
 ### Command line options
 
