@@ -12,6 +12,7 @@ name: Type checking
 on:
   pull_request:
     paths:
+    - .github/workflows/typecheck.yml
     - '**.py'
     - pyproject.toml
     - uv.lock
@@ -21,6 +22,7 @@ on:
     - stable
     - v*.*.*
     paths:
+    - .github/workflows/typecheck.yml
     - '**.py'
     - pyproject.toml
     - uv.lock
