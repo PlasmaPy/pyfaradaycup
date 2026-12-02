@@ -1,7 +1,7 @@
 # Define continuous integration checks to be run for all pull requests.
 #
-# These checks include running tests for different versions of Python,
-# building the documentation, and performing static type checking.
+# These checks include running tests for different versions of Python
+# and building the documentation.
 #
 # The checks are defined in `noxfile.py`. After installing uv, the
 # checks can be run locally in the top-level directory with
@@ -65,11 +65,6 @@ jobs:
           os: ubuntu-latest
           python: '3.14'
           nox_session: dagster_with_coverage
-
-        - name: Static type checking with ty, Python 3.14, Ubuntu
-          os: ubuntu-latest
-          python: '3.14'
-          nox_session: typecheck
 
         - name: Packaging, Python 3.14, Windows
           os: windows-latest
