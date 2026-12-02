@@ -57,17 +57,12 @@ The tests below are listed with the most important first.
 ### Spacecraft housekeeping files
 
 `test_l0_to_l05_spacecraft` converts a small gzipped PTP file of spacecraft housekeeping packets (`_psp/moc_data_products/level_zero_telemetry/2026/215/hsk_spp_2026215_01.ptp.gz`) and compares the CDF files for APIDs 0x081, 0x254, 0x256, 0x257, and 0x262 with the expected ones.
-APID 0x1DE is not tested, and neither is the handling of unusual definition files or of a CCSDS header from which the flight software version cannot be found.
+The tests in `tests/decommutator/test_ccsds_reader.py` cover how the definition file is chosen and read.
+APID 0x1DE is not tested.
 
-- [ ] **Test how `_read_file_sc` chooses the spacecraft housekeeping definition file.**
-  When the first CCSDS header is not as expected, the date is taken from a `<year>/<day of year>` part of the path, and if there is none, the newest definition file is used.
-  Also test `ptp=False`, which finds packets from their lengths in the definition file, and a file with no packets.
-
-- [ ] **Test `_get_layout_sc` with small definition files.**
-  Include a field written as `mnemonic[N]`, which is treated as `N` bytes long.
-  If the section for an APID has no `( Block[...]` line, `length` is never assigned, so the function raises `UnboundLocalError`.
+- [ ] **Decide what `_get_layout_sc` should do with an incomplete definition file.**
+  If the section for an APID has no `( Block[...]` line, `length` is never assigned, so the function raises `UnboundLocalError`, as `test_get_layout_sc_no_block_line` shows.
   If an APID is not in the file, `_get_layout_sc` returns `None`, and `_read_file_sc` then raises `TypeError` when it unpacks the result.
-  A test should decide what each of these cases should do.
 
 ### Conversion to time
 
