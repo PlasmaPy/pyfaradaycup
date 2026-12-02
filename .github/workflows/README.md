@@ -9,7 +9,7 @@ The [`.github/workflows`](.) directory contains [YAML] files that describe the [
 ### CI
 
 - [`ci.yml`](./ci.yml) — perform standard continuous integration (CI) checks on PRs
-- [`validate-lockfile.yml`](./validate-lockfile.yml) — check that `uv.lock` is consistent with `pyproject.toml` when either file or `noxfile.py` changes
+- [`validate-lockfile.yml`](./validate-lockfile.yml) — check that `uv.lock` is consistent with `pyproject.toml` when either file, `noxfile.py`, or this workflow changes
 
 ### Quality assurance
 
