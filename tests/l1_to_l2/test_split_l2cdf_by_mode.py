@@ -17,6 +17,7 @@ from spacepy import pycdf
 from pyfaradaycup.l1_to_l2._spp_swp_spc_split_l2cdf_by_mode import (
     spp_swp_spc_split_l2cdf_by_mode,
 )
+from pyfaradaycup.utils import cdf_to_survey
 from pyfaradaycup.utils._cdf import close_cdf
 from pyfaradaycup.utils.cdf_to_survey import (
     _format_like_skeletontable,
@@ -137,6 +138,38 @@ def test_cdf_subset_default_name_and_no_records(l2file: Path) -> None:
     assert not l2file.with_name("none.cdf").exists()
     with pytest.raises(KeyError, match="no_such"):
         cdf_subset(l2file, "no_such", 0)
+
+
+def test_cdf_subset_no_epoch(tmp_path: Path) -> None:
+    """Test that a file with no Epoch variable raises ValueError."""
+    path = tmp_path / "no_epoch.cdf"
+    cdf = pycdf.CDF(str(path), "")
+    try:
+        cdf.new("MODE_FLAG", data=np.zeros(2, dtype=np.int16))
+    finally:
+        close_cdf(cdf)
+    with pytest.raises(ValueError, match="No Epoch variable"):
+        cdf_subset(path, "MODE_FLAG", 0, outfile=tmp_path / "out.cdf")
+    assert not (tmp_path / "out.cdf").exists()
+
+
+def test_cdf_subset_failure_writes_nothing(
+    l2file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that no file is left behind, and that the input file is kept,
+    when writing the subset in place of the input file fails.
+    """
+    before = l2file.read_bytes()
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise pycdf.CDFError(pycdf.const.CDF_INTERNAL_ERROR)
+
+    monkeypatch.setattr(cdf_to_survey, "_write_data_to_cdf", fail)
+    with pytest.raises(pycdf.CDFError):
+        cdf_subset(l2file, "MODE_FLAG", [1, 3], outfile=l2file)
+    assert l2file.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [l2file]
 
 
 def test_cdf_operate_on(l2file: Path) -> None:

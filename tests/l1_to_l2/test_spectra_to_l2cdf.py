@@ -16,6 +16,7 @@ import xarray
 from scipy.io import readsav
 from spacepy import pycdf
 
+from pyfaradaycup.l1_to_l2 import _spp_swp_spc_spectra_to_l2cdf
 from pyfaradaycup.l1_to_l2._spp_swp_spc_crosstalk_correction_factor import (
     CROSSTALK_HISTORY,
     spp_swp_spc_crosstalk_correction_factor,
@@ -257,3 +258,18 @@ def test_spectra_to_l2cdf_savefile_exists(spectra: Spectra, tmp_path: Path) -> N
     with pytest.raises(FileExistsError):
         spp_swp_spc_spectra_to_l2cdf(spectra, l2dir=tmp_path, savefile=savefile)
     assert savefile.read_bytes() == b"existing"
+
+
+def test_spectra_to_l2cdf_failure_writes_nothing(
+    spectra: Spectra, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that no file is left behind when writing the L2 file fails."""
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise pycdf.CDFError(pycdf.const.CDF_INTERNAL_ERROR)
+
+    monkeypatch.setattr(_spp_swp_spc_spectra_to_l2cdf, "_write_data_to_cdf", fail)
+    savefile = tmp_path / "out.cdf"
+    with pytest.raises(pycdf.CDFError):
+        spp_swp_spc_spectra_to_l2cdf(spectra, l2dir=tmp_path, savefile=savefile)
+    assert list(tmp_path.iterdir()) == []
