@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -9,6 +10,7 @@ import numpy as np
 import pytest
 from spacepy import pycdf
 
+from pyfaradaycup.l1_to_l2 import _spp_swp_spc_apid35x_to_ivt
 from pyfaradaycup.l1_to_l2._spp_swp_spc_apid35x_to_ivt import (
     Ivt,
     _cycle_samples,
@@ -25,6 +27,8 @@ from pyfaradaycup.l1_to_l2._spp_swp_spc_sincosgain2curr import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from pyfaradaycup.l1_to_l2._spp_swp_spc_config_and_hsk_lookup import ConfigAndHsk
 
 repo_root = Path(__file__).parent.parent.parent
 spc_dir = repo_root / "_psp" / "data" / "sci" / "sweap" / "spc"
@@ -166,3 +170,63 @@ def test_apid35x_to_ivt_unknown_packet() -> None:
     """Test that an error is raised for data that is not from APID 351, 353, or 354."""
     with pytest.raises(ValueError, match="incorrectly formatted"):
         spp_swp_spc_apid35x_to_ivt({"epoch": np.zeros(1)}, l1dir=l1_dir, l2dir=l2_dir)
+
+
+def test_apid35x_to_ivt_flux_angle(
+    l1_data: Mapping[str, Mapping[str, np.ndarray]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that a long cycle in flux angle mode is flagged, and that its
+    window widths are the flux angle window width from the configuration.
+
+    The data for 2026-08-03 has no flux angle mode, so the housekeeping is
+    changed to put samples 1000 to 1199 in flux angle mode, and the cycles
+    are set to be 25 samples long, apart from those samples, which are one
+    cycle, as in a flux angle dwell.
+    """
+    dat = l1_data["353"]
+    n = len(dat["window"])
+    start, stop = 1000, 1200
+    dwell = np.zeros(n, dtype=bool)
+    dwell[start:stop] = True
+    cyclenum = np.concatenate(
+        [
+            1 + np.arange(start) // 25,
+            np.full(stop - start, start // 25 + 1),
+            start // 25 + 2 + np.arange(n - stop) // 25,
+        ]
+    ).astype(np.uint32)
+    monkeypatch.setattr(
+        _spp_swp_spc_apid35x_to_ivt,
+        "spp_swp_spc_parse_cycles",
+        lambda _w, _el: cyclenum,
+    )
+    without_fa = spp_swp_spc_apid35x_to_ivt(dat, l1dir=l1_dir, l2dir=l2_dir)
+    fawinwidth = 5
+    lookup = _spp_swp_spc_apid35x_to_ivt.spp_swp_spc_config_and_hsk_lookup
+
+    def flux_angle_lookup(epoch: np.ndarray, **kwargs: Path) -> ConfigAndHsk:
+        config = lookup(epoch, **kwargs)
+        return dataclasses.replace(
+            config,
+            sw_spc_fa=np.where(dwell, 1, config.sw_spc_fa).astype(
+                config.sw_spc_fa.dtype
+            ),
+            spc_fawinwidth=np.where(dwell, fawinwidth, config.spc_fawinwidth).astype(
+                config.spc_fawinwidth.dtype
+            ),
+        )
+
+    monkeypatch.setattr(
+        _spp_swp_spc_apid35x_to_ivt,
+        "spp_swp_spc_config_and_hsk_lookup",
+        flux_angle_lookup,
+    )
+    ivt = spp_swp_spc_apid35x_to_ivt(dat, l1dir=l1_dir, l2dir=l2_dir)
+    np.testing.assert_array_equal(ivt.famode, dwell.astype(np.int16))
+    width = ivt.mv_hi_index - ivt.mv_lo_index
+    assert (width[dwell] == fawinwidth).all()
+    np.testing.assert_array_equal(
+        width[~dwell], (without_fa.mv_hi_index - without_fa.mv_lo_index)[~dwell]
+    )
+    assert not without_fa.famode.any()
