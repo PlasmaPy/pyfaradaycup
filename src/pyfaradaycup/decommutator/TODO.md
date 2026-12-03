@@ -77,18 +77,12 @@ APID 0x1DE is not tested, and neither is the handling of unusual definition file
 ### Expanding packets into measurements
 
 `_cdf351_353_354` and `_cdf352` turn each packet into one row per measurement and calculate the time of each measurement.
-A mistake in these functions gives wrong times rather than an error, so it is worth testing them on their own.
-Both accept `nocdf=True`, which returns the expanded data without writing a CDF file, so they can be tested with small dictionaries of made-up packet data.
+`tests/decommutator/test_expand_packets.py` tests them with small dictionaries of made-up packet data.
 
-- [ ] **Test integration and settling times that are not a power of 2.**
-  `_cdf351_353_354` then uses the power-on defaults (IT=6, ST=2), warns once, and skips a packet whose times differ from both the packet before and the packet after it.
-  Include such a packet at the start and at the end of the data, where the comparison with its neighbors raises `IndexError`.
-- [ ] **Test AllGain (APID 0x351) packets that do not start a NYS.**
-  When `SW_SPC_PKTNUM` is not 0, the times continue from the end of the previous packet, with an extra step if the retrace was at the end of that packet.
-  Packets with a nonzero `SW_SPC_PKTNUM` at the start of a file are dropped.
-- [ ] **Test packets with fewer measurements than expected**, which happens when the DAC tables are not loaded.
-- [ ] **Test that `_cdf352` skips corrupt packets.**
-  A packet with an unknown collection should be skipped and counted, without shifting the times or data of the packets around it.
+- [ ] **Decide which packets with an integration and settling time that is not a power of 2 should be skipped.** ⚠️
+  Such a packet is skipped if its IT and ST both differ from those of the packets before and after it.
+  For the first packet, the packet "before" it is the last packet, because an index of -1 is the last element of a list.
+  The last packet is always skipped, even if it has the same IT and ST as the packet before it, because the comparison with the packet after it raises `IndexError`.
 
 ### Failures that are logged but not reported
 
