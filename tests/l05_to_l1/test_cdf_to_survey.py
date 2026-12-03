@@ -15,7 +15,12 @@ from spacepy import pycdf
 from pyfaradaycup._paths import data_dir
 from pyfaradaycup.l05_to_l1 import cdf_merge_to_daily
 from pyfaradaycup.utils import cdf_to_survey
-from pyfaradaycup.utils.cdf_to_survey import _unique_dates
+from pyfaradaycup.utils._cdf import close_cdf
+from pyfaradaycup.utils.cdf_to_survey import (
+    _read_mycdf,
+    _unique_dates,
+    _write_data_to_cdf,
+)
 from pyfaradaycup.utils.idl import cdf_epoch_tojuldays
 
 if TYPE_CHECKING:
@@ -364,3 +369,59 @@ def test_cdf_merge_to_daily_input_mismatch(
     file2 = l05_file(tmp_path / "b.cdf", [tt2000(2026, 8, 3, 6)], skeleton=skeleton_351)
     with pytest.raises(ValueError, match="has variables"):
         _merge([file1, file2], tmp_path)
+
+
+def _write_cdf(path: Path, variables: dict[str, np.ndarray]) -> Path:
+    """Write a CDF file with no attributes and the given variables."""
+    cdf = pycdf.CDF(str(path), "")
+    try:
+        for name, values in variables.items():
+            cdf.new(name, data=values)
+    finally:
+        close_cdf(cdf)
+    return path
+
+
+def test_cdf_merge_to_daily_no_epoch(tmp_path: Path) -> None:
+    """Test that input files with no Epoch variable raise ValueError."""
+    infile = _write_cdf(tmp_path / "a.cdf", {"x": np.arange(3, dtype=np.int16)})
+    with pytest.raises(ValueError, match="No Epoch variable"):
+        _merge([infile], tmp_path)
+    assert not (tmp_path / "out").exists()
+
+
+def test_read_mycdf_variables_not_record_varying(tmp_path: Path) -> None:
+    """
+    Test that the records of record-varying variables are concatenated,
+    and that variables that are not record-varying are taken from the
+    first file.
+    """
+    first = _write_cdf(tmp_path / "a.cdf", {"x": np.array([1, 2], dtype=np.int16)})
+    second = _write_cdf(tmp_path / "b.cdf", {"x": np.array([3], dtype=np.int16)})
+    for path, value in ((first, 10), (second, 20)):
+        with pycdf.CDF(str(path)) as cdf:
+            cdf.readonly(False)  # ruff:ignore[FBT003]
+            cdf.new(
+                "nrv", data=np.array([value, value + 1], dtype=np.int16), recVary=False
+            )
+    data, record_varying = _read_mycdf([first, second])
+    assert record_varying == {"x": True, "nrv": False}
+    assert data["x"].tolist() == [1, 2, 3]
+    assert data["nrv"].tolist() == [10, 11]
+
+
+def test_write_data_to_cdf_without_attributes(tmp_path: Path) -> None:
+    """
+    Test writing into a file whose skeleton has none of the global
+    attributes that are set, which are then not added.
+    """
+    path = _write_cdf(tmp_path / "out.cdf", {"x": np.zeros(0, dtype=np.int16)})
+    _write_data_to_cdf(
+        path,
+        {"x": np.array([4, 5], dtype=np.int16)},
+        logical_file_id="out",
+        global_attributes={"Calibrations_used": ["table"]},
+    )
+    with pycdf.CDF(str(path)) as cdf:
+        assert list(cdf.attrs) == []
+        assert cdf["x"][...].tolist() == [4, 5]

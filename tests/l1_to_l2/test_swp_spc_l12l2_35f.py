@@ -214,6 +214,30 @@ def test_convert_one_keeps_existing_file_on_failure(
     assert [path.name for path in tmp_path.iterdir()] == [l2name]
 
 
+def test_convert_one_deletes_partial_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Test that an existing L2 file is kept, and the partial file is deleted,
+    if converting a variable fails after the file was created.
+    """
+    existing = tmp_path / l2name
+    existing.write_bytes(b"existing")
+
+    def fail(_values: object) -> None:
+        raise RuntimeError("failed")  # ruff:ignore[EM101]
+
+    monkeypatch.setattr(
+        swp_spc_l12l2_35f,
+        "hk_dn2eng",
+        lambda keys: {key: fail for key in keys if key != "Epoch"},
+    )
+    with pytest.raises(RuntimeError, match="failed"):
+        convert_one(l1file, tmp_path, overwrite=True)
+    assert existing.read_bytes() == b"existing"
+    assert [path.name for path in tmp_path.iterdir()] == [l2name]
+
+
 def test_convert_one_name_without_l1(tmp_path: Path) -> None:
     """Test that an error is raised for an L1 file whose name does not contain L1."""
     with pytest.raises(ValueError, match="does not contain 'L1'"):
