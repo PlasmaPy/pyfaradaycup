@@ -13,6 +13,8 @@ than checks to make sure that functions are behaving correctly.
 
 from __future__ import annotations
 
+import collections
+import gzip
 import logging
 import pathlib
 import struct
@@ -22,15 +24,34 @@ import pytest
 from pyfaradaycup.decommutator import ccsds_reader
 from pyfaradaycup.decommutator.ccsds_reader import (
     APID,
+    _choose_file,
+    _file2bytestr,
     _get_layout,
+    _get_layout_sc,
+    _log_packet_summary,
     _parse_ccsds_head,
     _parse_pkt,
     _read_bytestr,
     _read_file,
+    _read_file_sc,
 )
 
+_REPO_ROOT = pathlib.Path(__file__).parent.parent.parent
+
+_SC_L0_FILE = (
+    _REPO_ROOT
+    / "_psp"
+    / "moc_data_products"
+    / "level_zero_telemetry"
+    / "2026"
+    / "215"
+    / "hsk_spp_2026215_01.ptp.gz"
+)
+
+_PTP_HEADER_LENGTH = 17
+
 _L0_FILE = (
-    pathlib.Path(__file__).parent.parent.parent
+    _REPO_ROOT
     / "_psp"
     / "data"
     / "sci"
@@ -277,3 +298,308 @@ def test_parse_pkt_keeps_leading_zeros() -> None:
     assert data[0x35E] == dict(
         zip(form.names, ([value] for value in values), strict=True)
     )
+
+
+def test_parse_pkt_short_packet(caplog: pytest.LogCaptureFixture) -> None:
+    """Test that a packet shorter than its layout is skipped."""
+    form = APID()
+    form.names = ["A", "B"]
+    form.bits = [8, 16]
+    data: dict[int, dict[str, list]] = {0x35E: {"A": [], "B": []}}
+    with caplog.at_level(logging.DEBUG, logger="pyfaradaycup"):
+        _parse_pkt(b"\x01\x02", data, {0x35E: form}, 0x35E)
+    assert data[0x35E] == {"A": [], "B": []}
+    assert caplog.messages == ["Skipped short APID 0x35e packet"]
+
+
+def test_parse_pkt_field_cannot_be_decoded() -> None:
+    """
+    Test that a field that cannot be decoded raises RuntimeError.
+
+    A field with a width of 0 bits is decoded from an empty string of
+    bits, which is the only way that this can happen.
+    """
+    form = APID()
+    form.names = ["A", "EMPTY"]
+    form.bits = [8, 0]
+    data: dict[int, dict[str, list]] = {0x35E: {"A": [], "EMPTY": []}}
+    with pytest.raises(RuntimeError, match="Could not decode EMPTY in an APID 0x35e"):
+        _parse_pkt(b"\x01", data, {0x35E: form}, 0x35E)
+
+
+def test_parse_pkt_science_data_cannot_be_decoded() -> None:
+    """
+    Test that a field in the repeated science data that cannot be decoded
+    raises RuntimeError.
+    """
+    form = APID()
+    form.names = ["A", "SCI"]
+    form.bits = [8, 0]
+    form.sw_data_vars = ["SCI"]
+    data: dict[int, dict[str, list]] = {0x352: {"A": [], "SCI": []}}
+    with pytest.raises(RuntimeError, match="Could not decode SCI in an APID 0x352"):
+        _parse_pkt(b"\x01\x02", data, {0x352: form}, 0x352)
+
+
+def test_parse_pkt_spacecraft_packet_ends_before_field() -> None:
+    """
+    Test that a spacecraft housekeeping field that starts after the end of
+    the packet is given the value -999, and the fields before it are decoded.
+    """
+    form = APID()
+    form.names = ["FIRST", "AFTER_END"]
+    form.startbyte = [0, 2]
+    form.startbit = [7, 7]
+    form.bits = [8, 8]
+    data: dict[int, dict[str, list]] = {0x081: {"FIRST": [], "AFTER_END": []}}
+    _parse_pkt(b"\xab\xcd", data, {0x081: form}, 0x081)
+    assert data[0x081] == {"FIRST": [0xAB], "AFTER_END": [-999]}
+
+
+def test_read_bytestr_counts_unknown_apid_twice() -> None:
+    """Test that each packet of an APID with no known layout is counted."""
+    bytestr = _make_ccsds_head({**_typical_fields, "CCSDS_PacketLen": 3})
+    pktcnt: list[dict[int, int]] = [{}, {}]
+    _read_bytestr(bytestr, 0, {}, {}, pktcnt)
+    _read_bytestr(bytestr, 0, {}, {}, pktcnt)
+    assert pktcnt == [{}, {0x352: 2}]
+
+
+def test_choose_file_missing(tmp_path: pathlib.Path) -> None:
+    """Test that a file that cannot be opened raises RuntimeError."""
+    with pytest.raises(RuntimeError, match="Could not open file"):
+        _choose_file(tmp_path / "missing")
+
+
+@pytest.mark.parametrize("use_gzip", [False, True])
+def test_file2bytestr_cannot_be_read(tmp_path: pathlib.Path, *, use_gzip: bool) -> None:
+    """Test that a file that cannot be read raises RuntimeError."""
+    with pytest.raises(RuntimeError, match="Could not read in file"):
+        _file2bytestr(tmp_path / "missing", gzip=use_gzip)
+
+
+def test_read_file_logs_rejected_packets(
+    tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    Test that a packet cut off at the end of an L0 file is rejected, and
+    that the number of rejected packets is logged for each reason.
+    """
+    path = tmp_path / "truncated"
+    # A SWEM wrapper header for APID 0x348, followed by the header of an
+    # APID 0x352 packet with none of the rest of the packet
+    path.write_bytes(b"\x0b\x48" + b"\x00" * 10 + _make_ccsds_head(_typical_fields))
+    with caplog.at_level(logging.INFO, logger="pyfaradaycup"):
+        _read_file(path)
+    assert (
+        "Rejected 1 packets: full CCSDS packet not available at end of file"
+        in caplog.messages
+    )
+
+
+def test_log_packet_summary(caplog: pytest.LogCaptureFixture) -> None:
+    """Test the summary of the packets that were found, skipped, and rejected."""
+    rejections = collections.Counter({"CCSDS version is invalid": 2})
+    with caplog.at_level(logging.INFO, logger="pyfaradaycup"):
+        _log_packet_summary("file", 5, [{0x081: 2}, {0x7FF: 1}], rejections, 0.0)
+    assert caplog.messages[1:] == [
+        "APID 0x81: found 2 packets",
+        "APID 0x7ff: skipped 1 packets with no known layout",
+        "Rejected 2 packets: CCSDS version is invalid",
+    ]
+
+
+def _write_blk(tmp_path: pathlib.Path, section: str) -> pathlib.Path:
+    """Write a spacecraft housekeeping definition file with one section."""
+    path = tmp_path / "SC_HK.blk"
+    path.write_text(f"HEADER\n\n{section}\n\nSC_HK_0x7FF\n", encoding="utf-8")
+    return path
+
+
+def test_get_layout_sc(tmp_path: pathlib.Path) -> None:
+    """
+    Test reading a layout, including a field written as ``mnemonic[N]``,
+    which is ``N`` bytes long, and the packet length from the
+    ``( Block[...]`` line.
+    """
+    block_length = 54
+    path = _write_blk(
+        tmp_path,
+        "SC_HK_0x081\n"
+        "{\n"
+        f"  ( Block[{block_length}],      ,    ,    8; )\n"
+        "    VERSION,       0,    7,    3;\n"
+        "    NAME[4],      10,    7,    8;\n"
+        "}",
+    )
+    apid = 0x081
+    result = _get_layout_sc(apid, filename=path)
+    assert result is not None
+    layout, length = result
+    assert length == block_length
+    assert layout.apid == apid
+    assert layout.names == ["VERSION", "NAME"]
+    assert layout.startbyte == [0, 10]
+    assert layout.startbit == [7, 7]
+    assert layout.bits == [3, 32]
+
+
+def test_get_layout_sc_no_filename() -> None:
+    """Test that a missing filename raises ValueError."""
+    with pytest.raises(ValueError, match="Please supply filename"):
+        _get_layout_sc(0x081)
+
+
+def test_get_layout_sc_cannot_be_read(tmp_path: pathlib.Path) -> None:
+    """Test that a definition file that cannot be read raises RuntimeError."""
+    with pytest.raises(RuntimeError, match="Unable to read"):
+        _get_layout_sc(0x081, filename=tmp_path / "missing.blk")
+
+
+def test_get_layout_sc_line_cannot_be_parsed(tmp_path: pathlib.Path) -> None:
+    """Test that a field whose width is not an integer raises RuntimeError."""
+    path = _write_blk(
+        tmp_path,
+        "SC_HK_0x081\n{\n  ( Block[54], , , 8; )\n    BAD_FIELD, 0, 7, three;\n}",
+    )
+    with pytest.raises(RuntimeError, match=r"Could not parse line 6 .*BAD_FIELD"):
+        _get_layout_sc(0x081, filename=path)
+
+
+def test_get_layout_sc_unknown_apid(
+    tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Test that the layout of an APID that is not in the file is None."""
+    path = _write_blk(tmp_path, "SC_HK_0x081\n{\n}")
+    assert _get_layout_sc(0x262, filename=path) is None
+    assert "Did not find APID 0x262" in caplog.text
+
+
+def test_get_layout_sc_no_block_line(tmp_path: pathlib.Path) -> None:
+    """
+    Test that a section with no ``( Block[...]`` line raises
+    UnboundLocalError, because the packet length is never assigned.
+
+    This is the current behavior, rather than one that was chosen.
+    """
+    path = _write_blk(tmp_path, "SC_HK_0x081\n{\n    VERSION, 0, 7, 3;\n}")
+    with pytest.raises(UnboundLocalError):
+        _get_layout_sc(0x081, filename=path)
+
+
+def _strip_ptp_headers(ptp: bytes) -> bytes:
+    """
+    Return the CCSDS packets of a PTP file without their PTP headers.
+
+    Each record of a PTP file starts with its length in 2 bytes, which
+    is the first part of the PTP header.
+    """
+    packets = bytearray()
+    start = 0
+    while start < len(ptp):
+        (length,) = struct.unpack(">H", ptp[start : start + 2])
+        packets += ptp[start + _PTP_HEADER_LENGTH : start + length]
+        start += length
+    return bytes(packets)
+
+
+def _definition_file(caplog: pytest.LogCaptureFixture) -> str:
+    """Return the name of the definition file that was used, from the log."""
+    (name,) = {
+        pathlib.Path(record.args[0]).name  # ty: ignore[invalid-argument-type, not-subscriptable]
+        for record in caplog.records
+        if record.msg == "Using spacecraft housekeeping definition file %s"
+    }
+    return name
+
+
+def test_read_file_sc_without_ptp_headers(tmp_path: pathlib.Path) -> None:
+    """
+    Test that the packets of a PTP file give the same data without their
+    PTP headers, when packets are found from their lengths instead.
+    """
+    path = tmp_path / "packets"
+    path.write_bytes(_strip_ptp_headers(gzip.decompress(_SC_L0_FILE.read_bytes())))
+    expected = _read_file_sc(_SC_L0_FILE, ptp=True, gzip=True)
+    assert _read_file_sc(path) == expected
+    assert {apid: len(values["SC_D_APID"]) for apid, values in expected.items()} == (
+        dict.fromkeys([0x081, 0x262, 0x07B, 0x254, 0x257, 0x256], 3)
+    )
+
+
+@pytest.mark.parametrize(
+    ("parts", "definition_file"),
+    [
+        (("2026", "215"), "SPP.SC.HK.05.06.02_G06.blk"),
+        (("2018", "300"), "SPP.SC.HK.05.05.01_G02.blk"),
+        (("2018", "220"), "SPP.SC.HK.05.01.01_G01.blk"),
+        # before the first flight software version
+        (("2017", "100"), "SPP.SC.HK.05.01.01_G01.blk"),
+    ],
+)
+def test_read_file_sc_date_from_path(
+    tmp_path: pathlib.Path,
+    caplog: pytest.LogCaptureFixture,
+    parts: tuple[str, str],
+    definition_file: str,
+) -> None:
+    """
+    Test that the definition file is chosen from a ``<year>/<day of year>``
+    part of the path when the first CCSDS header is not as expected.
+    """
+    directory = tmp_path.joinpath(*parts, "subdirectory")
+    directory.mkdir(parents=True)
+    path = directory / "bad_header"
+    # A CCSDS version of 7, followed by packets without PTP headers
+    packets = _strip_ptp_headers(gzip.decompress(_SC_L0_FILE.read_bytes()))
+    path.write_bytes(b"\xe0" + b"\x00" * 9 + packets)
+    with caplog.at_level(logging.DEBUG, logger="pyfaradaycup"):
+        data = _read_file_sc(path)
+    assert "trying the date in the file path" in caplog.text
+    assert _definition_file(caplog) == definition_file
+    if definition_file == "SPP.SC.HK.05.06.02_G06.blk":
+        assert data == _read_file_sc(_SC_L0_FILE, ptp=True, gzip=True)
+
+
+def test_read_file_sc_no_date(
+    tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    Test that the newest definition file is used when the first CCSDS
+    header is not as expected and the path has no date, with the CCSDS
+    header after the PTP header checked when ``ptp`` is `True`.
+    """
+    path = tmp_path / "bad_header.ptp"
+    ptp = gzip.decompress(_SC_L0_FILE.read_bytes())
+    # Change the CCSDS version of the first packet to 7
+    path.write_bytes(
+        ptp[:_PTP_HEADER_LENGTH]
+        + bytes([ptp[_PTP_HEADER_LENGTH] | 0xE0])
+        + ptp[_PTP_HEADER_LENGTH + 1 :]
+    )
+    with caplog.at_level(logging.DEBUG, logger="pyfaradaycup"):
+        data = _read_file_sc(path, ptp=True)
+    assert "Could not find the date in the file path" in caplog.text
+    assert _definition_file(caplog) == "SPP.SC.HK.05.06.02_G06.blk"
+    # The first packet, of APID 0x254, is no longer found
+    assert len(data[0x254]["SC_D_APID"]) == len(data[0x081]["SC_D_APID"]) - 1
+
+
+def test_read_file_sc_no_packets(
+    tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    Test a file with no spacecraft housekeeping packets, whose header has
+    a MET before the first flight software version.
+    """
+    path = tmp_path / "no_packets"
+    path.write_bytes(
+        _make_ccsds_head({**_typical_fields, "CCSDS_ApID": 0x075, "CCSDS_MET": 0})
+    )
+    with caplog.at_level(logging.DEBUG, logger="pyfaradaycup"):
+        data = _read_file_sc(path)
+    assert "No packets found" in caplog.text
+    assert _definition_file(caplog) == "SPP.SC.HK.05.01.01_G01.blk"
+    assert data
+    for values in data.values():
+        assert all(value == [] for value in values.values())
