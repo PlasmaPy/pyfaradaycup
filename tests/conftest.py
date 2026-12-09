@@ -82,9 +82,22 @@ def cdf_metadata() -> Callable[[str], dict[str, Any]]:
     return _cdf_metadata
 
 
-def tt2000(*args: int) -> int:
+def tt2000(  # ruff:ignore[PLR0913, PLR0917]
+    year: int,
+    month: int,
+    day: int,
+    hour: int = 0,
+    minute: int = 0,
+    second: int = 0,
+    microsecond: int = 0,
+) -> int:
     """Return the ``CDF_TIME_TT2000`` value of a UTC time given like `datetime.datetime`."""
-    time = datetime.datetime(*args)  # ruff:ignore[DTZ001]  # ty: ignore[invalid-argument-type]
+    # The time fields are explicit parameters rather than ``*args`` so that
+    # ty can match this call to an overload of the `datetime.datetime`
+    # constructor without a ``ty: ignore`` comment.
+    time = datetime.datetime(  # ruff:ignore[DTZ001]
+        year, month, day, hour, minute, second, microsecond
+    )
     return int(pycdf.lib.datetime_to_tt2000(time))
 
 

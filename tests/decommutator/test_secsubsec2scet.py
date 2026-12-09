@@ -58,9 +58,9 @@ def _tdb_ns(tdt: str) -> float:
     (https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/time.html),
     rather than SPICE.
     """
-    since_j2000 = datetime.datetime.fromisoformat(f"{tdt}+00:00") - datetime.datetime(
-        2000, 1, 1, 12, tzinfo=datetime.UTC
-    )
+    since_j2000 = datetime.datetime.fromisoformat(tdt).replace(
+        tzinfo=datetime.UTC
+    ) - datetime.datetime(2000, 1, 1, 12, tzinfo=datetime.UTC)
     microseconds = since_j2000 // datetime.timedelta(microseconds=1)
     mean_anomaly = 6.239996 + 1.99096871e-7 * (microseconds * 1e-6)
     eccentric_anomaly = mean_anomaly + 1.671e-2 * math.sin(mean_anomaly)
