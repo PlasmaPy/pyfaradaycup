@@ -49,6 +49,35 @@ there, and IDL built-ins are in `pyfaradaycup.utils.idl`.
 - Remove a task from `TODO.md` in the same pull request that finishes it,
   and describe the resulting behavior in `README.md` if needed.
 
+## Labels
+
+Add labels to each issue and pull request you open (for example, with
+`gh pr create --label`). See the descriptions of all labels with
+`gh label list`.
+
+- Give each one a label for its kind: `bug` for issues and `bugfix` for
+  pull requests that fix one, `enhancement`, `documentation`, `testing`,
+  `validation`, `refactoring`, `CI`, `dependencies`, `packaging`, or
+  `needs decision`.
+- Add a label for each processing step that it is about: `L0 → L0.5`
+  (`decommutator`), `L0.5 → L1` (`l05_to_l1`), `L1 → L2` (`l1_to_l2`), or
+  `L2 → L3` (`l2_to_l3`). Older issues and code use "L1" to mean L0.5.
+- Add other labels where they apply, such as `CLI`, `performance`,
+  `calibration`, `data I/O`, and `breaking change` (for any backward
+  incompatible change to the public API or to a command line tool).
+- Label behavior of the original IDL pipeline that may be a bug with
+  `possible IDL bug`. Once it is decided, replace that label with
+  `confirmed IDL bug` or `IDL behavior is intentional`. A confirmed bug
+  has `needs IDL bugfix` until it is fixed in the IDL pipeline, and then
+  `fixed in IDL`.
+- Label a pull request with `departure from IDL pipeline` if it makes
+  the CDF files differ from those of the IDL pipeline, in data or in
+  metadata other than fields that always differ (such as the date of
+  creation or the software version), and label an issue with it once it
+  is decided to make such a change. In the same pull request, add the
+  difference to the "Differences from the original code" (or
+  "Differences from IDL") section of the subpackage's `README.md`.
+
 ## Development
 
 - Use [uv](https://docs.astral.sh/uv/) to manage environments.
