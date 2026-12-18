@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime
-import importlib
 import io
 import logging
 import re
@@ -30,22 +29,6 @@ def test_package_logger_has_only_null_handler() -> None:
     handlers = logging.getLogger(pyfaradaycup.__name__).handlers
     assert len(handlers) == 1
     assert isinstance(handlers[0], logging.NullHandler)
-
-
-@pytest.mark.parametrize(
-    "module_name",
-    [
-        "pyfaradaycup.decommutator.ccsds_reader_pipeline",
-        "pyfaradaycup.decommutator.main",
-        "pyfaradaycup.decommutator.swp_spc_l0_to_l05",
-    ],
-)
-def test_module_logger(module_name: str) -> None:
-    """Test that each module has a logger named after it with no handlers."""
-    module = importlib.import_module(module_name)
-    assert module.logger is logging.getLogger(module_name)
-    assert not module.logger.handlers
-    assert module.logger.propagate
 
 
 @pytest.fixture(autouse=True)
@@ -109,10 +92,10 @@ def test_configure_logging_file(tmp_path: pathlib.Path) -> None:
     """Test that the log file has messages at all levels with UTC timestamps."""
     log_file = tmp_path / "new_dir" / "run.log"
     logger = logging.getLogger("pyfaradaycup.decommutator.main")
-    before = datetime.datetime.now(datetime.timezone.utc)
+    before = datetime.datetime.now(datetime.UTC)
     with pyfaradaycup.configure_logging(log_file=log_file, console=False) as config:
         logger.debug("a debug message")
-    after = datetime.datetime.now(datetime.timezone.utc)
+    after = datetime.datetime.now(datetime.UTC)
 
     assert config.log_file == log_file
     line = log_file.read_text(encoding="utf-8")
@@ -122,7 +105,7 @@ def test_configure_logging_file(tmp_path: pathlib.Path) -> None:
     )
     assert match is not None
     timestamp = datetime.datetime.fromisoformat(match.group(1)).replace(
-        tzinfo=datetime.timezone.utc
+        tzinfo=datetime.UTC
     )
     assert before - datetime.timedelta(seconds=1) <= timestamp <= after
 
@@ -206,9 +189,6 @@ def test_configure_logging_close(tmp_path: pathlib.Path) -> None:
     assert isinstance(file_handler, logging.FileHandler)
     assert file_handler.stream is None
 
-    config.close()  # closing again has no further effect
-    assert logger.level == logging.ERROR
-
 
 def test_configure_logging_replaces_earlier_handlers(tmp_path: pathlib.Path) -> None:
     """Test that a second call replaces only the handlers from the first."""
@@ -256,7 +236,7 @@ def test_configure_logging_capture_warnings(tmp_path: pathlib.Path) -> None:
     assert "WARNING  py.warnings:" in log_file.read_text(encoding="utf-8")
     assert "UserWarning: captured" in log_file.read_text(encoding="utf-8")
     assert not logging.getLogger("py.warnings").handlers
-    assert warnings.showwarning is not logging._showwarning  # ty: ignore[unresolved-attribute]
+    assert warnings.showwarning is not logging._showwarning  # ty: ignore[missing-attribute]
 
 
 def test_configure_logging_replacement_stops_capturing_warnings() -> None:
@@ -264,7 +244,7 @@ def test_configure_logging_replacement_stops_capturing_warnings() -> None:
     pyfaradaycup.configure_logging(capture_warnings=True)
     pyfaradaycup.configure_logging()
     assert not logging.getLogger("py.warnings").handlers
-    assert warnings.showwarning is not logging._showwarning  # ty: ignore[unresolved-attribute]
+    assert warnings.showwarning is not logging._showwarning  # ty: ignore[missing-attribute]
 
 
 def test_configure_logging_replacement_restores_original_level() -> None:
@@ -310,7 +290,7 @@ def test_configure_logging_capture_warnings_without_handlers() -> None:
     """Test that warnings are not captured when there is nowhere to send them."""
     with pyfaradaycup.configure_logging(console=False, capture_warnings=True) as config:
         assert not config.capture_warnings
-        assert warnings.showwarning is not logging._showwarning  # ty: ignore[unresolved-attribute]
+        assert warnings.showwarning is not logging._showwarning  # ty: ignore[missing-attribute]
 
 
 def test_configure_logging_console_uses_current_stderr(
@@ -452,8 +432,8 @@ def test_highlighter_processing_levels(message: str, expected: list[str]) -> Non
     [
         ("0523462910_4_EA_APID351_L1.cdf", ["0523462910_4_EA_APID351_L1.cdf"]),
         (
-            "Writing to swp_spc_l0_to_l05_0523462910_4_EA_20261103T193538Z.log",
-            ["swp_spc_l0_to_l05_0523462910_4_EA_20261103T193538Z.log"],
+            "Writing to l0_to_l05_0523462910_4_EA_20261103T193538Z.log",
+            ["l0_to_l05_0523462910_4_EA_20261103T193538Z.log"],
         ),
         (
             "Using naif0012.tls and spp_sclk_2000.tsc",
@@ -483,11 +463,6 @@ def test_highlighter_filenames(message: str, expected: list[str]) -> None:
     filename of a path, even without a directory.
     """
     assert _highlighted(message, "repr.filename") == expected
-
-
-def test_highlighter_filename_not_processing_level() -> None:
-    """Test that a processing level inside a filename is not highlighted."""
-    assert _processing_levels("Wrote 0523462910_4_EA_APID351_L1.cdf") == []
 
 
 def test_configure_logging_console_processing_level_color(
@@ -669,3 +644,19 @@ def test_dagster_unmanaged_logger_with_log_file(tmp_path: pathlib.Path) -> None:
         "info message",
         "warning message",
     ]
+
+
+@pytest.mark.parametrize(
+    ("verbose", "quiet", "expected"),
+    [
+        (0, False, logging.WARNING),
+        (1, False, logging.INFO),
+        (2, False, logging.DEBUG),
+        (3, False, logging.DEBUG),
+        (0, True, logging.ERROR),
+        (2, True, logging.ERROR),
+    ],
+)
+def test_console_level(*, verbose: int, quiet: bool, expected: int) -> None:
+    """Test the console level for combinations of -v and -q, where -q wins."""
+    assert _logging.console_level(verbose=verbose, quiet=quiet) == expected

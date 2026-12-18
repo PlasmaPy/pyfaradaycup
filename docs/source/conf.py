@@ -45,6 +45,7 @@ napoleon_preprocess_types = True
 
 # Link type specifications that are not class names to glossary terms
 napoleon_type_aliases = {
+    "callable": ":term:`callable`",
     "path-like": ":term:`path-like <path-like object>`",
 }
 
@@ -52,14 +53,23 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable/", None),
     "python": ("https://docs.python.org/3/", None),
     "rich": ("https://rich.readthedocs.io/en/stable/", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy/", None),
     "spacepy": ("https://spacepy.github.io/", None),
 }
 
 intersphinx_timeout = 60
 
 # Do not convert "--" into an en dash, so that command line options
-# like --l0file are shown correctly
+# like --l05dir are shown correctly
 smartquotes_action = "qe"
+
+# Treat text in single backticks, like `~pyfaradaycup.configure_logging`,
+# as a cross-reference to a Python object, so that it becomes a link and
+# is checked by nitpicky mode
+default_role = "py:obj"
+
+# Type parameters are in the signatures of functions, but are not documented
+nitpick_ignore = [("py:class", "ScalarT")]
 
 templates_path = ["_templates"]
 exclude_patterns = []

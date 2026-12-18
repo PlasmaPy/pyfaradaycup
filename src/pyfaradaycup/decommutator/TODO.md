@@ -1,0 +1,97 @@
+# Decommutator: to do
+
+> [!NOTE]
+> This file was generated with Claude.
+
+## Changes needed for use in a Dagster pipeline
+
+The `l0_to_l05` command line tool can be run from Dagster as it is, but retries and parallel runs are not safe.
+The changes below are listed with the most important first.
+
+### Make retries and parallel runs safe
+
+- [ ] **Decide what a retry should do.**
+  Without `--overwrite`, a retry stops at the first L0.5 CDF file that already exists.
+  A Dagster step should either always overwrite, or skip files that are already complete.
+
+### Make the inputs configurable
+
+- [ ] **Allow the kernel, skeleton, and housekeeping definition files to be chosen.**
+  The leap second kernel, SCLK kernel, CDF skeletons, and `sweap_tlm.blk` are read from the `data` directory of the installed package, and the newest kernel is chosen from the file name.
+  With `--spacecraft`, the list of flight software versions (`sc_hsk/L1/APID257_combined.txt`) and the spacecraft housekeeping definitions (`sc_hk_def/`) are read from there too.
+  These are copies of files on the server used to process the data, so they go out of date when the server's files are updated.
+  A new SCLK kernel or flight software version therefore needs a new installation of the package, and Dagster cannot treat these files as inputs.
+  Add arguments for these paths, with the packaged files as the default.
+
+### Improve the log messages
+
+- [ ] **Log the header length message from `_parse_ccsds_head` at the `DEBUG` level.**
+  When a CCSDS header is longer than expected, `_parse_ccsds_head` issues a `UserWarning` with `warnings.warn`.
+  If this is normal, as the comment above it suggests, then it should be a `DEBUG` message from the logger, so that it does not appear on the console.
+  If it is not normal, then it should stay a warning.
+- [ ] **Tag each message with the L0 file and APID being processed.**
+  Messages from the CDF writers do not all say which L0 file or APID they are about.
+  When the log files from many Dagster steps are combined, this makes messages hard to attribute.
+  A `logging.Filter` or `logging.LoggerAdapter` could add the L0 file and APID to every record, and the file format could include them.
+- [ ] **Add an option to write the log file as JSON Lines.**
+  A log file with one JSON object per line, with fields such as the time, level, logger, message, L0 file, and APID, could be searched and loaded without parsing text.
+  This could be a `log_format` argument to `configure_logging`, along with an option for the `l0_to_l05` command line tool.
+- [ ] **Allow logging from more than one process.**
+  If L0 files are ever converted in parallel within one Python program, for example with `concurrent.futures.ProcessPoolExecutor`, several processes writing to the same log file can interleave their lines.
+  `logging.handlers.QueueHandler` and `logging.handlers.QueueListener` let each worker send its records to one process that writes them.
+  This setup belongs in `pyfaradaycup/_logging.py`, since handlers may only be created there.
+  It is not needed while Dagster runs each step in its own process with its own log file.
+
+### Options
+
+- [ ] **Decide what `--ptp` should do without `--spacecraft`.**
+  `--ptp` only has an effect together with `--spacecraft`.
+
+## Tests to add
+
+The end-to-end tests in `tests/decommutator/test_decommutator.py` convert one instrument L0 file (`_psp/data/sci/sweap/raw/ssr/2026/215/0523462910_4_EA`) and one spacecraft housekeeping L0 file, and compare the L0.5 CDF files with the expected ones, with no tolerance.
+This protects the usual paths for SPC instrument and spacecraft housekeeping packets.
+Most of the code that the tests never run is in the handling of unusual packets and files, and in the handling of errors.
+The tests below are listed with the most important first.
+
+### Spacecraft housekeeping files
+
+`test_l0_to_l05_spacecraft` converts a small gzipped PTP file of spacecraft housekeeping packets (`_psp/moc_data_products/level_zero_telemetry/2026/215/hsk_spp_2026215_01.ptp.gz`) and compares the CDF files for APIDs 0x081, 0x254, 0x256, 0x257, and 0x262 with the expected ones.
+The tests in `tests/decommutator/test_ccsds_reader.py` cover how the definition file is chosen and read.
+APID 0x1DE is not tested.
+
+- [ ] **Decide what `_get_layout_sc` should do with an incomplete definition file.**
+  If the section for an APID has no `( Block[...]` line, `length` is never assigned, so the function raises `UnboundLocalError`, as `test_get_layout_sc_no_block_line` shows.
+  If an APID is not in the file, `_get_layout_sc` returns `None`, and `_read_file_sc` then raises `TypeError` when it unpacks the result.
+
+### Conversion to time
+
+- [ ] **Decide whether `_secsubsec2scet` should round the subseconds rather than truncate them.** ⚠️
+  The subseconds are converted to the 1/50000 s ticks of the PSP clock kernel with `int`, as in the original code, so a time can be early by up to 20 µs.
+
+### Expanding packets into measurements
+
+`_cdf351_353_354` and `_cdf352` turn each packet into one row per measurement and calculate the time of each measurement.
+`tests/decommutator/test_expand_packets.py` tests them with small dictionaries of made-up packet data.
+
+- [ ] **Decide which packets with an integration and settling time that is not a power of 2 should be skipped.** ⚠️
+  Such a packet is skipped if its IT and ST both differ from those of the packets before and after it.
+  For the first packet, the packet "before" it is the last packet, because an index of -1 is the last element of a list.
+  The last packet is always skipped, even if it has the same IT and ST as the packet before it, because the comparison with the packet after it raises `IndexError`.
+
+### Failures that are logged but not reported
+
+- [ ] **Decide what should happen when the CDF skeleton has a variable that the data does not, or a variable cannot be written.**
+  `_cdf35e_35f` fills a missing variable with its fill value, and `_cdf351_353_354` raises `RuntimeError`, so that the APID is recorded as a failure.
+  `_cdf352` only logs a warning in both cases, and writes the CDF file without that variable.
+  `tests/decommutator/test_l0_to_l05_errors.py` tests each of these behaviors.
+
+### Command line options
+
+- [ ] **Test that `--stcorrect` raises an error**, unless it is removed first.
+
+### Code that may not be needed
+
+- [ ] **Test `_cdf351_353_354` with an unsupported APID if it becomes public.**
+  `_cdf351_353_354` raises `UnboundLocalError` for an APID other than 0x351, 0x353, or 0x354.
+  `l0_to_l05` never calls it with another APID, so a test is not needed until then.

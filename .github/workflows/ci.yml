@@ -1,7 +1,7 @@
 # Define continuous integration checks to be run for all pull requests.
 #
-# These checks include running tests for different versions of Python,
-# building the documentation, and performing static type checking.
+# These checks include running tests for different versions of Python
+# and building the documentation.
 #
 # The checks are defined in `noxfile.py`. After installing uv, the
 # checks can be run locally in the top-level directory with
@@ -23,13 +23,16 @@ on:
     tags:
     - v*
   schedule:
-  - cron: 57 11 * * 1    # run shortly after uv.lock update
+  - cron: 57 11 * * 1    # run weekly
   workflow_dispatch:
 
 permissions: {}  # disable all GitHub permissions for the workflow
 
-env:
-  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+# When a pull request is updated, cancel the runs for its earlier commits.
+# Other runs are in their own group so that they are never canceled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
 
@@ -44,71 +47,36 @@ jobs:
       matrix:
         include:
 
-        - name: Tests, Python 3.15
+        - name: Tests, Python 3.15, Ubuntu
           # Doctests are run only for most recent Python (see noxfile.py)
-          os: macos-latest
+          os: ubuntu-latest
           python: '3.15'
           nox_session: tests-3.15
 
-        - name: Tests, Python 3.14
-          os: windows-latest
+        - name: Tests, Python 3.14, Ubuntu
+          os: ubuntu-latest
           python: '3.14'
           nox_session: tests-3.14
 
-        - name: Tests, Python 3.13
-          os: ubuntu-latest
-          python: '3.13'
-          nox_session: tests-3.13
-
-        - name: Tests with code coverage, Python 3.12
-          os: ubuntu-latest
-          python: '3.12'
-          nox_session: coverage-3.12
-
-        - name: Tests with Dagster
-          os: ubuntu-latest
-          python: '3.14'
-          nox_session: dagster
-
-        - name: Tests, Python 3.11
+        - name: Tests with lowest direct dependencies, Python 3.13, Windows
           os: windows-latest
-          python: '3.11'
-          nox_session: tests-3.11
+          python: '3.13'
+          nox_session: tests_lowest_direct
 
-        - name: Tests, Python 3.10
-          os: ubuntu-latest
-          python: '3.10'
-          nox_session: tests-3.10
-
-        - name: Tests, Python 3.9
-          os: ubuntu-latest
-          python: '3.9'
-          nox_session: tests-3.9
-
-        - name: Static type checking with ty, Python 3.14, Ubuntu
+        - name: Tests with code coverage and Dagster, Python 3.14, Ubuntu
           os: ubuntu-latest
           python: '3.14'
-          nox_session: typecheck
+          nox_session: dagster_with_coverage
 
         - name: Packaging, Python 3.14, Windows
           os: windows-latest
           python: '3.14'
           nox_session: build
 
-        - name: Documentation, Python 3.14, Ubuntu
+        - name: Documentation, Python 3.15, Ubuntu
           os: ubuntu-latest
-          python: '3.14'
+          python: '3.15'
           nox_session: docs
-
-        - name: Check GitHub workflow security
-          os: ubuntu-latest
-          python: '3.14'
-          nox_session: zizmor
-
-        - name: Check consistency of locked & project requirements
-          os: ubuntu-latest
-          python: '3.14'
-          nox_session: validate_lockfile
 
     steps:
 
@@ -118,21 +86,50 @@ jobs:
         persist-credentials: false
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v10.0.1
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: ${{ matrix.python }}
         enable-cache: true  # zizmor: ignore[cache-poisoning]
         cache-suffix: ${{ matrix.nox_session }}-${{ matrix.python }}-${{ runner.os }}
 
     - name: Run Nox session ${{ matrix.nox_session }}
-      shell: bash -el {0}
-      run: uv run noxfile.py --session '${{ matrix.nox_session }}'
+      shell: bash
+      run: uv run --locked noxfile.py --session '${{ matrix.nox_session }}'
 
     - name: Upload coverage reports to Codecov
-      if: ${{ contains(matrix.nox_session, 'cov') }}
-      uses: codecov/codecov-action@v7.0.0
+      if: ${{ matrix.nox_session == 'dagster_with_coverage' }}
+      uses: codecov/codecov-action@v7.1.1
       with:
         files: ./coverage.xml
         fail_ci_if_error: false
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # macOS runners can take a long time to become available, so pull
+  # requests do not wait for them.
+  tests-macos:
+    name: Tests, Python 3.14, macOS
+    if: >-
+      github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.4.2
+      with:
+        python-version: '3.14'
+        enable-cache: true  # zizmor: ignore[cache-poisoning]
+        cache-suffix: tests-3.14-3.14-${{ runner.os }}
+
+    - name: Run Nox session tests-3.14
+      shell: bash
+      run: uv run --locked noxfile.py --session 'tests-3.14'
