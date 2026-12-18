@@ -70,6 +70,13 @@ Add labels to each issue and pull request you open (for example, with
   `confirmed IDL bug` or `IDL behavior is intentional`. A confirmed bug
   has `needs IDL bugfix` until it is fixed in the IDL pipeline, and then
   `fixed in IDL`.
+- Label a pull request with `departure from IDL pipeline` if it makes
+  the CDF files differ from those of the IDL pipeline, in data or in
+  metadata other than fields that always differ (such as the date of
+  creation or the software version), and label an issue with it once it
+  is decided to make such a change. In the same pull request, add the
+  difference to the "Differences from the original code" (or
+  "Differences from IDL") section of the subpackage's `README.md`.
 
 ## Development
 
