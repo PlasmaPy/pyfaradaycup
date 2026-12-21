@@ -91,6 +91,11 @@ build-backend.source-exclude = [
   "/src/pyfaradaycup/data/sc_hk_def/*.qlf",
   "/src/pyfaradaycup/data/sc_hk_def/SPP.SC.HK.05.02.00_G01.blk",
   "/src/pyfaradaycup/data/sc_hk_def/SPP.SC.HK.05.03.00_G01.blk",
+  # Lists of development tasks
+  "/src/pyfaradaycup/decommutator/TODO.md",
+  "/src/pyfaradaycup/l05_to_l1/TODO.md",
+  "/src/pyfaradaycup/l1_to_l2/TODO.md",
+  "/src/pyfaradaycup/l2_to_l3/TODO.md",
 ]
 
 [tool.ruff]
