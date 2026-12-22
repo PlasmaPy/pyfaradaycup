@@ -404,6 +404,11 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
     caller such as a Dagster asset cannot mistake a partial conversion
     for a successful one.
 
+    Warnings are logged if the L0 file has packets with an invalid APID
+    or an unexpected length, with one warning for each kind of problem
+    that gives the number of packets and the position of the first. They
+    do not change which packets are converted.
+
     The SPICE kernels that this function loads are unloaded when it
     returns or raises, so it can be called more than once in the same
     process.
