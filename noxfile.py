@@ -45,9 +45,7 @@ MINPYTHON = SUPPORTED_PYTHON_VERSIONS[0]
 RUNNING_ON_CI: bool = os.getenv("CI") is not None
 RUNNING_ON_RTD: bool = os.getenv("READTHEDOCS") is not None
 
-# Read the Docs does not have HDF5, which is needed to build h5py from
-# source because h5py does not yet provide wheels for Python 3.15.
-DOCPYTHON = "3.14" if RUNNING_ON_RTD else "3.15"
+DOCPYTHON = "3.14"
 
 
 @nox_uv.session(uv_groups=["test"], python=SUPPORTED_PYTHON_VERSIONS)
