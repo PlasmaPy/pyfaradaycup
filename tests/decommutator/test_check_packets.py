@@ -554,3 +554,41 @@ def test_corrupted_spacecraft_file(
     l0_to_l05(path, l05dir=tmp_path, spacecraft=True, ptp=True, gzip=True)
 
     assert _packet_warnings(caplog, path) == expected
+
+
+@pytest.mark.parametrize("change", [-4, 4])
+@pytest.mark.parametrize(
+    ("apid", "wrapper_start", "wrapper_length"),
+    [(0x351, 100552, 728), (0x353, 124748, 464), (0x354, 124472, 276)],
+)
+def test_corrupted_science_file(  # ruff:ignore[PLR0913]
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    apid: int,
+    wrapper_start: int,
+    wrapper_length: int,
+    change: int,
+) -> None:
+    """
+    Test the warning for a real science packet that is made too long or
+    too short to have a whole number of measurements.
+    """
+    path = tmp_path / "0523462907_3_EA"
+    contents = bytearray((_SSR_DIR / path.name).read_bytes())
+    _resize_packet(contents, wrapper_start, wrapper_length, change)
+    path.write_bytes(contents)
+
+    result = l0_to_l05(path, l05dir=tmp_path, raise_on_failure=True)
+
+    assert _packet_warnings(caplog, path) == [
+        (
+            f"APID {apid:#05x} packets with an unexpected length: 1 in "
+            f"0523462907_3_EA, first at byte {wrapper_start + 12} "
+            f"({wrapper_length - 12 + change} bytes in packet header, "
+            "but this does not fit its layout)"
+        )
+    ]
+    # The packet is still read, as it was before it was changed
+    expected_counts = {0x351: 5, 0x352: 0, 0x353: 47, 0x354: 55, 0x35E: 185, 0x35F: 87}
+    assert dict(result.packet_counts) == expected_counts
