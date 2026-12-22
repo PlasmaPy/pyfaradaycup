@@ -14,7 +14,7 @@ explained in :ref:`logging-concepts`.
 
 from __future__ import annotations
 
-__all__ = ["LoggingConfiguration", "configure_logging"]
+__all__ = ["LoggingConfiguration", "configure_logging", "console_level"]
 
 import logging
 import pathlib
@@ -133,7 +133,7 @@ class _StderrHandler(logging.StreamHandler):
     # A read-only property is intended, so that the handler cannot be
     # given a fixed stream, even though StreamHandler.stream is writable.
     @property
-    def stream(self) -> TextIO:  # ty: ignore[invalid-property-type-override]
+    def stream(self) -> TextIO:  # ty: ignore[incompatible-property-override]
         return sys.stderr
 
 
@@ -382,7 +382,7 @@ def _make_console_handler(level: int | str) -> logging.Handler:
     if _stderr_is_terminal():
         # Without a file, a rich Console looks up sys.stderr each time it
         # prints, like _StderrHandler. Frames inside click are hidden from
-        # tracebacks, since they only show how pfc_decommutator was called.
+        # tracebacks, since they only show how the command was called.
         console_handler = RichHandler(
             console=Console(
                 stderr=True,
@@ -440,3 +440,33 @@ def _make_file_handler(
     file_formatter.converter = time.gmtime
     file_handler.setFormatter(file_formatter)
     return file_handler
+
+
+def console_level(*, verbose: int, quiet: bool) -> int:
+    """
+    Return the minimum level of messages to print to standard error.
+
+    This converts the ``-v/--verbose`` and ``-q/--quiet`` options of the
+    command line tools into a level for `configure_logging`.
+
+    Parameters
+    ----------
+    verbose : int
+        The number of times ``-v`` was given.
+    quiet : bool
+        Whether ``-q`` was given.
+
+    Returns
+    -------
+    int
+        ``logging.ERROR`` if ``quiet`` is `True`. Otherwise,
+        ``logging.WARNING``, ``logging.INFO``, or ``logging.DEBUG`` for
+        ``verbose`` of 0, 1, or more.
+    """
+    if quiet:
+        return logging.ERROR
+    if verbose == 0:
+        return logging.WARNING
+    if verbose == 1:
+        return logging.INFO
+    return logging.DEBUG

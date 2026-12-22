@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.12"
+# requires-python = ">=3.13"
 # dependencies = [ "nox[uv]", "nox-uv", "uv" ]
 # ///
 
@@ -8,10 +8,10 @@ Nox is an automation tool used to run tests, build documentation, and
 perform other checks. Nox sessions are defined in noxfile.py.
 
 Running `nox` without arguments will run tests with the version of
-Python that `nox` is installed under, skipping slow tests. To invoke a
-nox session, enter the top-level directory of this repository and run
-`nox -s "<session>"`, where <session> is replaced with the name of the
-session. To list available sessions, run `nox -l`.
+Python that `nox` is installed under. To invoke a nox session, enter the
+top-level directory of this repository and run `nox -s "<session>"`,
+where <session> is replaced with the name of the session. To list
+available sessions, run `nox -l`.
 
 Doctests are run only for the most recent versions of Python and package
 dependencies, and not when code coverage checks are performed. Some of
@@ -30,11 +30,9 @@ import nox_uv
 
 nox.options.default_venv_backend = "uv"
 
+nox.options.sessions = ["tests-3.13", "dagster_with_coverage", "lint", "typecheck"]
+
 SUPPORTED_PYTHON_VERSIONS: tuple[str, ...] = (
-    "3.9",
-    "3.10",
-    "3.11",
-    "3.12",
     "3.13",
     "3.14",
 )
@@ -47,10 +45,6 @@ RUNNING_ON_CI: bool = os.getenv("CI") is not None
 RUNNING_ON_RTD: bool = os.getenv("READTHEDOCS") is not None
 
 DOCPYTHON = "3.14"
-
-REPO_ROOT = pathlib.Path(__file__).parent
-DATA_DIR = REPO_ROOT / "tests" / "data"
-SSR_DIR = DATA_DIR / "sci" / "sweap" / "raw" / "ssr"
 
 
 @nox_uv.session(uv_groups=["test"], python=SUPPORTED_PYTHON_VERSIONS)
@@ -65,26 +59,36 @@ def tests(session: nox.Session) -> None:
     session.run("pytest", *doctest_options, *session.posargs)
 
 
-@nox_uv.session(uv_groups=["test", "dagster"], python=MAXPYTHON)
-def dagster(session: nox.Session) -> None:
+@nox.session(python=MINPYTHON)
+def tests_lowest_direct(session: nox.Session) -> None:
     """
-    Run the tests of logging with Dagster.
+    Run tests with the lowest allowed versions of direct dependencies.
+
+    The project and the ``test`` dependency group are installed with
+    ``--resolution=lowest-direct``, which picks the lowest version of
+    each dependency that satisfies the lower bounds in pyproject.toml.
+    Indirect dependencies are resolved to their highest compatible
+    versions. This session does not use uv.lock.
+    """
+    session.install("--resolution=lowest-direct", "--group=test", ".")
+    session.run("pytest", *session.posargs)
+
+
+@nox_uv.session(uv_groups=["test", "dagster"], python=MAXPYTHON)
+def dagster_with_coverage(session: nox.Session) -> None:
+    """
+    Run all tests, including Dagster tests, with code coverage.
 
     Dagster has many dependencies, so it is installed only for this
-    session. The ``tests`` session skips these tests.
-    """
-    session.install(".")
-    session.run("pytest", "tests/test_logging.py", "-k", "dagster", *session.posargs)
-
-
-@nox_uv.session(uv_groups=["test"], python=SUPPORTED_PYTHON_VERSIONS)
-def coverage(session: nox.Session) -> None:
-    """
-    Run tests with pytest and measure code coverage.
+    session. The ``tests`` session skips the Dagster tests.
 
     The project is installed in editable mode (by ``uv sync``) so that
     file paths in the coverage report point to ``src/``, which is
     needed for the report uploaded to Codecov to map onto the source.
+
+    In CI, reports are uploaded by ``codecov/codecov-action``. To upload
+    a report locally, set the ``CODECOV_TOKEN`` environment variable and
+    run ``uvx --from codecov-cli codecovcli upload-process``.
 
     Configuration: ``[tool.coverage]`` in pyproject.toml
     """
@@ -204,41 +208,69 @@ def htmlzip(session: nox.Session) -> None:
     session.log(f"The htmlzip was placed in: {readthedocs_output / 'htmlzip'}")
 
 
-@nox_uv.session(uv_groups=["dev"])
+@nox_uv.session(uv_groups=["typecheck", "test", "nox"])
 def typecheck(session: nox.Session) -> None:
-    """Perform static type checking with ty."""
+    """
+    Perform static type checking with ty.
+
+    Besides ty, this session installs the dependencies imported by the
+    package (``src/``), the tests (``test`` group), and ``noxfile.py``
+    (``nox`` group). Dagster is not installed, since the tests import it
+    with ``pytest.importorskip``.
+
+    If no positional arguments are provided, fixes will be applied when
+    running locally. In CI, fixes are not applied, so that any errors
+    cause the session to fail.
+    """
     session.install(".")
-    session.run("ty", "check", *session.posargs or ["--fix"])
+    default_options = [] if RUNNING_ON_CI else ["--fix"]
+    session.run("ty", "check", *(session.posargs or default_options))
 
 
-@nox.session
+@nox.session(venv_backend="none")
 def validate_lockfile(session: nox.Session) -> None:
     """
-    Ensure that uv.lock is consistent with pyproject.toml.
+    Ensure that the lockfiles are consistent with their requirements.
+
+    ``uv.lock`` locks the requirements in ``pyproject.toml``, and
+    ``noxfile.py.lock`` locks the inline script metadata at the top of
+    ``noxfile.py``, which ``uv run noxfile.py`` installs.
 
     This check is normally performed locally when running pre-commit or
     prek. Because pre-commit.ci blocks network access, this check is
     instead done in CI via a GitHub workflow that calls this session.
+    In CI, Nox is run with ``uv run --locked noxfile.py``, which also
+    fails when ``noxfile.py.lock`` is inconsistent with ``noxfile.py``.
     """
     if RUNNING_ON_CI:
         errmsg = (
-            "The Python environments in file 'uv.lock' are inconsistent "
-            "with the requirements defined in 'pyproject.toml'. "
+            "The Python environments in file '{lockfile}' are inconsistent "
+            "with the requirements defined in '{source}'. "
             "After installing Nox, this problem can be fixed by running "
             "`nox -s validate_lockfile` in the top-level directory of "
             "your clone of the repository, and then pushing the updated "
-            "'uv.lock' to GitHub. "
+            "'{lockfile}' to GitHub. "
         )
     else:
         errmsg = (
-            "File 'uv.lock' has been updated for consistency with the "
-            "requirements defined in 'pyproject.toml'."
+            "File '{lockfile}' has been updated for consistency with the "
+            "requirements defined in '{source}'."
         )
 
-    try:
-        session.run("uv", "lock", "--no-progress")
-    except nox.command.CommandFailed:
-        session.error(errmsg)
+    # In CI, check the lockfile rather than updating it, since `uv lock`
+    # succeeds after updating an inconsistent lockfile.
+    check_option = ["--check"] if RUNNING_ON_CI else []
+
+    lock_commands = {
+        ("uv.lock", "pyproject.toml"): [],
+        ("noxfile.py.lock", "noxfile.py"): ["--script", "noxfile.py"],
+    }
+
+    for (lockfile, source), script_options in lock_commands.items():
+        try:
+            session.run("uv", "lock", "--no-progress", *script_options, *check_option)
+        except nox.command.CommandFailed:
+            session.error(errmsg.format(lockfile=lockfile, source=source))
 
 
 @nox.session
@@ -246,10 +278,12 @@ def build(session: nox.Session) -> None:
     """
     Build the source distribution (sdist) and wheel.
 
-    The sdist and wheel are deposited into the dist/ directory.
+    The sdist and wheel are deposited into the dist/ directory. The
+    build backend is installed by ``uv build`` in an isolated
+    environment. Because of ``--no-sources``, the build ignores any
+    ``[tool.uv.sources]``, as a build for publishing on PyPI would.
     """
-    session.install("uv_build")
-    session.run("uv", "build", *session.posargs)
+    session.run("uv", "build", "--no-sources", *session.posargs)
     session.notify("check_build")
 
 
@@ -262,27 +296,6 @@ def check_build(session: nox.Session) -> None:
     """
     session.install("twine")
     session.run("twine", "check", "dist/*", *session.posargs)
-
-
-@nox_uv.session(
-    python=MAXPYTHON,
-    uv_only_groups=["manifest"],
-    uv_no_install_project=True,
-)
-def manifest(session: nox.Session) -> None:
-    """
-    Check for missing files in MANIFEST.in.
-
-    When run outside of CI, this check may report files that were
-    locally created but not included in version control. These false
-    positives can be ignored by adding file patterns and paths to
-    `ignore` under `[tool.check-manifest]` in `pyproject.toml`.
-    """
-    # check-manifest would be suitable as a pre-commit hook, except that
-    # it requires ∼6 seconds to build the package, which would triple
-    # the time needed to run pre-commit.
-    session.install("check-manifest")
-    session.run("check-manifest", *session.posargs)
 
 
 @nox_uv.session(python=MAXPYTHON, uv_only_groups=["lint"], uv_no_install_project=True)
@@ -321,16 +334,18 @@ def zizmor(session: nox.Session) -> None:
     running this check locally may produce different results than
     running it in CI.
 
-    If no positional arguments are provided, safe fixes will be applied.
+    If no positional arguments are provided, safe fixes will be applied
+    when running locally. In CI, fixes are not applied, so that any
+    findings cause the session to fail.
+
     To perform unsafe fixes, run `nox -s zizmor -- --fix=unsafe-only`.
 
     Configuration file: .github/zizmor.yml
     """
     if RUNNING_ON_CI:
         session.log(ZIZMOR_TROUBLESHOOTING_MESSAGE)
-    options = ["--quiet"] if not RUNNING_ON_CI and not session.posargs else []
-    options.extend(session.posargs or ["--fix=safe"])
-    session.run("zizmor", ".github", *options)
+    default_options = [] if RUNNING_ON_CI else ["--quiet", "--fix=safe"]
+    session.run("zizmor", ".github", *(session.posargs or default_options))
 
 
 if __name__ == "__main__":

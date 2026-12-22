@@ -1,0 +1,217 @@
+"""Test looking up flow angles with ``spp_swp_spc_get_angles``."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+import pytest
+
+from pyfaradaycup.l1_to_l2._spp_swp_spc_moments import DTOR
+from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angles import spp_swp_spc_get_angles
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pyfaradaycup.l2_to_l3._spp_swp_spc_get_angle_table import AngleTable
+
+MACH_INDEX = 12
+"""The slice of the table for a Mach number of 10."""
+
+
+def _node(table: AngleTable, phi: float, theta: float) -> tuple[int, int]:
+    """Return the subscripts of the cell of the table at ``phi`` and ``theta``."""
+    i = int(np.flatnonzero(table.phi[:, 0] == phi)[0])
+    j = int(np.flatnonzero(table.theta[0, :] == theta)[0])
+    return i, j
+
+
+def _ratios(
+    table: AngleTable, i: int, j: int, m: int = MACH_INDEX
+) -> tuple[np.ndarray, ...]:
+    """Return the ratios ``u`` and ``v`` of a cell of the table, as arrays."""
+    return np.array([table.u[i, j, m]]), np.array([table.v[i, j, m]])
+
+
+@pytest.mark.parametrize(("phi", "theta"), [(5.0, -3.0), (0.0, 0.0), (-20.0, 12.5)])
+def test_get_angles_at_nodes(angle_table: AngleTable, phi: float, theta: float) -> None:
+    """The ratios of a cell give its angles exactly, in radians."""
+    i, j = _node(angle_table, phi, theta)
+    us, vs = _ratios(angle_table, i, j)
+    angles = spp_swp_spc_get_angles(us=us, vs=vs, machnum=10.0, table=angle_table)
+    assert angles.phi[0] == np.float32(phi) * DTOR
+    assert angles.theta[0] == np.float32(theta) * DTOR
+    assert angles.off_table_flag[0] == 0
+    assert angles.phi.dtype == np.float32
+
+
+# The tests below use a small synthetic table, so that they run without
+# the lookup table, which is not in the repository.
+
+SLOPE = 0.03125
+"""The change in the ratios per degree of the first slice of the synthetic table."""
+
+SYNTHETIC_RTOL = 1e-5
+"""The tolerance for single precision rounding in the gradient correction."""
+
+
+def test_synthetic_at_node(synthetic_table: AngleTable) -> None:
+    """The ratios of a cell give its angles, and ``u`` gives ``theta``."""
+    i, j = _node(synthetic_table, 1.5, -3.0)
+    us, vs = _ratios(synthetic_table, i, j, m=1)
+    angles = spp_swp_spc_get_angles(us=us, vs=vs, machnum=10.0, table=synthetic_table)
+    assert angles.phi[0] == np.float32(1.5) * DTOR
+    assert angles.theta[0] == np.float32(-3.0) * DTOR
+    assert angles.phi.dtype == angles.theta.dtype == np.float32
+    assert angles.off_table_flag.dtype == np.uint8
+    assert angles.off_table_flag[0] == 0
+    assert angles.calfile == synthetic_table.file
+
+
+@pytest.mark.parametrize(
+    ("machnum", "m"), [(5.0, 0), (9.9, 0), (10.0, 1), (19.9, 1), (20.0, 2), (99.0, 2)]
+)
+def test_synthetic_between_nodes(
+    synthetic_table: AngleTable, machnum: float, m: int
+) -> None:
+    """
+    Where the ratios are linear in the angles, the gradient correction is
+    exact, in the slice at or below the Mach number.
+    """
+    phi, theta = 1.6, -2.95
+    scale = SLOPE / (m + 1)
+    angles = spp_swp_spc_get_angles(
+        us=np.array([theta * scale]),
+        vs=np.array([phi * scale]),
+        machnum=machnum,
+        table=synthetic_table,
+    )
+    np.testing.assert_allclose(angles.phi / DTOR, phi, rtol=SYNTHETIC_RTOL)
+    np.testing.assert_allclose(angles.theta / DTOR, theta, rtol=SYNTHETIC_RTOL)
+
+
+def test_synthetic_default_machnum(synthetic_table: AngleTable) -> None:
+    """Without a Mach number, it is 13, which is in the slice for 10 here."""
+    i, j = _node(synthetic_table, 1.5, -3.0)
+    us, vs = _ratios(synthetic_table, i, j, m=1)
+    angles = spp_swp_spc_get_angles(us=us, vs=vs, table=synthetic_table)
+    assert angles.phi[0] == np.float32(1.5) * DTOR
+    assert angles.machnum[0] == 13  # ruff:ignore[PLR2004]
+
+
+def test_synthetic_hot_and_nan_machnum(synthetic_table: AngleTable) -> None:
+    """A Mach number that is below the table or NaN gives NaN angles."""
+    angles = spp_swp_spc_get_angles(
+        us=np.zeros(3),
+        vs=np.zeros(3),
+        machnum=np.array([1.0, np.nan, 10.0]),
+        table=synthetic_table,
+    )
+    np.testing.assert_array_equal(np.isnan(angles.phi), [True, True, False])
+    np.testing.assert_array_equal(np.isnan(angles.theta), [True, True, False])
+    np.testing.assert_array_equal(angles.off_table_flag, 0)
+
+
+def test_synthetic_nan_ratios(synthetic_table: AngleTable) -> None:
+    """NaN ratios give NaN angles, and are not flagged as off the table."""
+    angles = spp_swp_spc_get_angles(
+        us=np.array([np.nan]), vs=np.array([0.0]), machnum=10.0, table=synthetic_table
+    )
+    assert np.isnan(angles.phi[0])
+    assert np.isnan(angles.theta[0])
+    assert angles.off_table_flag[0] == 0
+
+
+@pytest.mark.parametrize(("u_sign", "v_sign"), [(1, 0), (-1, 0), (0, 1), (0, -1)])
+def test_synthetic_off_table(
+    synthetic_table: AngleTable, u_sign: int, v_sign: int
+) -> None:
+    """
+    Ratios outside the range of the slice are flagged, and have the angles
+    of the closest cell, uncorrected since its neighbor is NaN.
+    """
+    angles = spp_swp_spc_get_angles(
+        us=np.array([float(u_sign)]),
+        vs=np.array([float(v_sign)]),
+        machnum=10.0,
+        table=synthetic_table,
+    )
+    assert angles.off_table_flag[0] == 1
+    # one cell inside of the NaNs on the edge
+    assert angles.theta[0] == np.float32(5.75 * u_sign) * DTOR
+    assert angles.phi[0] == np.float32(4.75 * v_sign) * DTOR
+
+
+def test_synthetic_fov_and_max_correction(synthetic_table: AngleTable) -> None:
+    """
+    Cells outside the field of view are not used, and a correction of more
+    than 0.25° is not made.
+    """
+    i, j = _node(synthetic_table, 0.0, 4.0)
+    us, vs = _ratios(synthetic_table, i, j, m=1)
+    angles = spp_swp_spc_get_angles(
+        us=us, vs=vs, machnum=10.0, table=synthetic_table, fov=2.0
+    )
+    assert angles.max_fov_degrees == 2.0  # ruff:ignore[PLR2004]
+    assert angles.theta[0] == np.float32(2.0) * DTOR
+    assert angles.phi[0] == 0
+    assert angles.off_table_flag[0] == 0
+
+
+def test_synthetic_crosstalk_factors(synthetic_table: AngleTable) -> None:
+    """``kns`` multiplies the north–south ratio, and ``kew`` the east–west ratio."""
+    i, j = _node(synthetic_table, 1.5, -3.0)
+    us, vs = _ratios(synthetic_table, i, j, m=1)
+    angles = spp_swp_spc_get_angles(
+        us=us / 2, vs=vs / 4, machnum=10.0, table=synthetic_table, kns=2.0, kew=4.0
+    )
+    assert angles.phi[0] == np.float32(1.5) * DTOR
+    assert angles.theta[0] == np.float32(-3.0) * DTOR
+
+
+def test_synthetic_angles_beyond_90(
+    make_angle_table: Callable[..., AngleTable],
+) -> None:
+    """Angles of more than 90° become NaN, if the field of view includes them."""
+    table = make_angle_table(max_phi=92.0, max_theta=92.0)
+    phi_i, zero_j = _node(table, 91.0, 0.0)
+    zero_i, theta_j = _node(table, 0.0, 91.0)
+    angles = spp_swp_spc_get_angles(
+        us=np.array([table.u[phi_i, zero_j, 1], table.u[zero_i, theta_j, 1]]),
+        vs=np.array([table.v[phi_i, zero_j, 1], table.v[zero_i, theta_j, 1]]),
+        machnum=10.0,
+        table=table,
+        fov=200.0,
+    )
+    np.testing.assert_array_equal(np.isnan(angles.phi), [True, False])
+    np.testing.assert_array_equal(np.isnan(angles.theta), [False, True])
+
+
+def test_synthetic_upper_edge_raises(
+    make_angle_table: Callable[..., AngleTable],
+) -> None:
+    """If the closest cell is on the upper edge, its gradient is out of range."""
+    table = make_angle_table(nan_border=False)
+    with pytest.raises(IndexError, match="out of bounds"):
+        spp_swp_spc_get_angles(
+            us=np.array([0.0]), vs=np.array([1.0]), machnum=10.0, table=table
+        )
+
+
+def test_synthetic_lower_edge(make_angle_table: Callable[..., AngleTable]) -> None:
+    """
+    If the closest cell is on the lower edge, its gradient uses the last
+    element, as a scalar subscript of -1 does in IDL 8 or later.
+    """
+    table = make_angle_table(nan_border=False)
+    offset = 0.1
+    phi = table.phi[0, 0] - offset
+    angles = spp_swp_spc_get_angles(
+        us=np.array([0.0]),
+        vs=np.array([phi * SLOPE / 2]),
+        machnum=10.0,
+        table=table,
+    )
+    # the table is linear, so the gradient is the same across its ends
+    np.testing.assert_allclose(angles.phi / DTOR, phi, rtol=SYNTHETIC_RTOL)
+    assert angles.off_table_flag[0] == 1

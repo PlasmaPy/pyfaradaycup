@@ -9,19 +9,16 @@ The [`.github/workflows`](.) directory contains [YAML] files that describe the [
 ### CI
 
 - [`ci.yml`](./ci.yml) — perform standard continuous integration (CI) checks on PRs
-
-### Maintenance and triage
-
-- [`upgrade-uv-lock.yml`](./upgrade-uv-lock.yml) — update the locked Python environments used in CI
+- [`validate-lockfile.yml`](./validate-lockfile.yml) — check that `uv.lock` is consistent with `pyproject.toml` and that `noxfile.py.lock` is consistent with `noxfile.py` when any of these files or this workflow changes
 
 ### Quality assurance
 
-- [`installability.yml`](./installability.yml) – test package installation from official channels
+- [`typecheck.yml`](./typecheck.yml) – perform static type checking with ty when Python files, stubs, notebooks, requirements, or this workflow change
 - [`pyhc-actions.yml`](./pyhc-actions.yml) – check for interoperability with the Python in Heliophysics Community (PyHC) environment
 
-### Triage
+### Security
 
-- [`stale.yml`](./stale.yml) — close issues and PRs that have been inactive for a very long time
+- [`zizmor.yml`](./zizmor.yml) – find potential security vulnerabilities in GitHub workflows when files in `.github/`, `noxfile.py`, `noxfile.py.lock`, or `uv.lock` change
 
 [github actions]: https://docs.github.com/en/actions
 [yaml]: https://en.wikipedia.org/wiki/YAML
