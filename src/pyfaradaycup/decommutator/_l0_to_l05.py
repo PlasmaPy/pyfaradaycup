@@ -935,7 +935,8 @@ def _cdf351_353_354(  # ruff:ignore[C901, PLR0912, PLR0915, RET503]
         ticks_per_meas = dat["SW_SPC_INTTIME"][i] + dat["SW_SPC_SERVTIME"][i]
 
         # Make sure ST and IT are allowed values
-        if (math.log(ticks_per_meas, 2)) % 1 != 0:  # ruff:ignore[FURB163]
+        # (0 is checked first because it has no logarithm)
+        if ticks_per_meas == 0 or math.log(ticks_per_meas, 2) % 1 != 0:  # ruff:ignore[FURB163]
             # the SPC FPGA will default to IT=6, ST=2 (the power-on defaults) if a non-integer power of 2 IT+ST is requested
             ticks_per_meas = 8
 
