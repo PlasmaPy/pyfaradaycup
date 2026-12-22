@@ -36,6 +36,11 @@ _WRAPPER_APIDS = range(0x348, 0x351)
 # The APIDs of the SPC packets that are read from instrument files
 _SPC_APIDS = (0x351, 0x352, 0x353, 0x354, 0x35E, 0x35F)
 
+# The APIDs of the SPC packets with the integration and settling times,
+# and the byte where these two fields start in all of them
+_SPC_SCIENCE_APIDS = (0x351, 0x352, 0x353, 0x354)
+_SPC_TIMING_START = 12
+
 # The APIDs of the spacecraft packets that are read from spacecraft files
 _SPACECRAFT_APIDS = (0x081, 0x262, 0x07B, 0x254, 0x257, 0x256)
 
@@ -143,6 +148,7 @@ _CODES: dict[str, tuple[Severity, str]] = {
     "T501": (Severity.WARNING, "Impossible time"),
     "T502": (Severity.INFO, "Time earlier than previous packet"),
     "T503": (Severity.WARNING, "Wrapper packet earlier than packet inside it"),
+    "C601": (Severity.WARNING, "IT+ST is not a power of 2"),
 }
 
 
@@ -965,6 +971,7 @@ class _InstrumentChecker(_PacketChecker):
             self._count(apid)
             layout = self._layouts.get(apid)
             if layout is None or _is_layout_length(layout, inner_length):
+                self._check_timing(inner_start, available, apid)
                 return
             self.add(
                 "L304",
@@ -1001,6 +1008,23 @@ class _InstrumentChecker(_PacketChecker):
                 symptoms=tuple(problems),
             )
         )
+
+    def _check_timing(self, start: int, length: int, apid: int) -> None:
+        """
+        Check the integration and settling times, if it is an SPC science packet.
+
+        If their sum is not a power of 2, the FPGA should have ignored
+        them and used its defaults, so the packet has the wrong values.
+        """
+        # The first part of a split packet can end before these fields
+        if apid not in _SPC_SCIENCE_APIDS or length < _SPC_TIMING_START + 2:
+            return
+        # The settling time is the first 6 bits, and the integration time
+        # is the next 10
+        (word,) = struct.unpack_from(">H", self.contents, start + _SPC_TIMING_START)
+        settling, integration = word >> 10, word & 0x3FF
+        if (integration + settling).bit_count() != 1:
+            self.add("C601", start, length, apid, f"IT={integration}, ST={settling}")
 
     def _check_group(
         self, start: int, length: int, apid: int, group_flags: int

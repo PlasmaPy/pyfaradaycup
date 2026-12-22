@@ -325,9 +325,9 @@ def validate_l0(  # ruff:ignore[PLR0913]
 
     Each kind of problem has a code. The first letter is F for the file or
     a region of it, H for packet headers, A for APIDs, L for packet
-    lengths, S for sequence counts, and T for times. An error means that
-    data were lost or cannot be decoded, and a warning means that
-    something is unexpected.
+    lengths, S for sequence counts, T for times, and C for commanded
+    settings. An error means that data were lost or cannot be decoded, and
+    a warning means that something is unexpected.
 
     The times of the packets before and after each region that cannot be
     decoded are given, so that the data can be requested again. For each

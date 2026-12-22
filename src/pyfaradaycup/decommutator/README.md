@@ -67,6 +67,7 @@ A code must never be reused for something else, since scripts may depend on it.
 | T501 | warning  | The time is before launch or in the future.                                        |
 | T502 | info     | The time is earlier than for the previous packet with this APID.                   |
 | T503 | warning  | The wrapper packet is earlier than the packet inside of it.                        |
+| C601 | warning  | The IT+ST of an SPC science packet is not a power of 2.                            |
 
 ### Choosing the cause
 
@@ -100,6 +101,11 @@ Checking resumes at the next expected header that is followed by at least two mo
   Repeated counts of 0 are ignored too, since they seem to be from after a restart.
   A wrapper packet is often made 10 to 30 s after the packet inside of it, or months after it for stored data, but not before it.
 
+- **Integration and settling times.**
+  The sum of the integration time (IT) and settling time (ST) of an SPC science packet should be a power of 2.
+  Otherwise, the FPGA should have ignored the commanded values and used its defaults (IT=6, ST=2), so the values in the packet are not the ones that were used.
+  This is only checked for packets with a valid header and length.
+
 ### Comparison with the archive
 
 - The four instrument files from 2024 that were marked as corrupted in the archive each have one or two blocks of zeros, with good data after them.
@@ -108,6 +114,7 @@ Checking resumes at the next expected header that is followed by at least two mo
   There were 41 files with L302, 34 with F002, 16 with S402, and 15 with L304.
 - L302 and L304 are warnings because in these files every wrapper packet is still where it should be, so the file itself does not seem to be corrupted.
   In the files looked at more closely, L302 was for SPAN packets from 2019, and L304 was for SPC packets with APID 0x351 that had lengths typical of 0x353, or the reverse.
+- A random sample of 1,744 instrument files, with about 5.9 million SPC science packets, had no C601.
 
 ### Why ccsdspy is not used
 

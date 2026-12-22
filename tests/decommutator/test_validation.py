@@ -46,6 +46,12 @@ def _wrap(packet: bytes, *, group_flags: int = 3) -> bytes:
     return header + packet
 
 
+def _science_packet(apid: int, length: int, integration: int, settling: int) -> bytes:
+    """Make an SPC science packet with integration and settling times."""
+    packet = _packet(apid, length)
+    return packet[:12] + (settling << 10 | integration).to_bytes(2) + packet[14:]
+
+
 _GOOD = _wrap(_packet(0x35E, _LENGTH_35E))
 
 
@@ -325,6 +331,60 @@ def test_met_around_packet(tmp_path: Path, bad: bytes, code: str) -> None:
     assert (finding.met_before, finding.met_after) == (_MET, None)
 
 
+@pytest.mark.parametrize(
+    ("apid", "length"), [(0x351, 116), (0x352, 36), (0x353, 32), (0x354, 40)]
+)
+@pytest.mark.parametrize(
+    ("integration", "settling", "is_valid"),
+    [
+        (6, 2, True),
+        (249, 7, True),
+        (1023, 1, True),
+        (0, 0, False),
+        (5, 2, False),
+        (2, 6, True),
+        (1023, 63, False),
+    ],
+)
+def test_integration_and_settling_times(  # ruff:ignore[PLR0913]
+    tmp_path: Path,
+    apid: int,
+    length: int,
+    integration: int,
+    settling: int,
+    *,
+    is_valid: bool,
+) -> None:
+    """Test that IT+ST has to be a power of 2 in SPC science packets."""
+    packet = _science_packet(apid, length, integration, settling)
+    findings = _validate(tmp_path, _GOOD + _wrap(packet) + _GOOD)
+    if is_valid:
+        assert findings == ()
+        return
+    (finding,) = findings
+    assert (finding.code, finding.apid) == ("C601", apid)
+    assert finding.severity == Severity.WARNING
+    assert (finding.start, finding.end) == (80, 80 + length)
+    assert finding.message == f"IT={integration}, ST={settling}"
+
+
+def test_timing_not_checked_with_wrong_length(tmp_path: Path) -> None:
+    """Test that a packet with a wrong length does not also give C601."""
+    packet = _science_packet(0x353, 36, 5, 2)
+    findings = _validate(tmp_path, _GOOD + _wrap(packet) + _GOOD)
+    assert [finding.code for finding in findings] == ["L304"]
+
+
+def test_timing_in_split_packet(tmp_path: Path) -> None:
+    """Test the first part of a split packet, which can end before IT and ST."""
+    packet = _science_packet(0x353, 32, 5, 2)
+    for length, codes in ((13, []), (14, ["C601"])):
+        first = _wrap(packet[:length], group_flags=1)
+        last = _wrap(packet[length:], group_flags=2)
+        findings = _validate(tmp_path, _GOOD + first + last + _GOOD)
+        assert [finding.code for finding in findings] == codes
+
+
 def test_met_around_packets_in_a_row(tmp_path: Path) -> None:
     """Test that times are given for each of several packets with problems."""
     before, after = (_set_met(_GOOD, _MET + s) for s in (0, 1000))
@@ -470,7 +530,9 @@ def test_spc_packet_length(
     tmp_path: Path, apid: int, length: int, *, valid: bool
 ) -> None:
     """Test that an SPC packet has to fit the layout for its APID."""
-    findings = _validate(tmp_path, _wrap(_packet(apid, length)))
+    # The integration and settling times are ignored in housekeeping packets
+    packet = _science_packet(apid, length, 6, 2)[:length]
+    findings = _validate(tmp_path, _wrap(packet))
     assert [f.code for f in findings] == ([] if valid else ["L304"])
 
 
@@ -531,7 +593,7 @@ def test_codes() -> None:
         *("H101", "H102", "H103", "H104", "H110"),
         *("A201", "A202"),
         *("L301", "L302", "L303", "L304"),
-        *("S401", "S402", "S403", "T501", "T502", "T503", "F007"),
+        *("S401", "S402", "S403", "T501", "T502", "T503", "F007", "C601"),
     }
 
 
