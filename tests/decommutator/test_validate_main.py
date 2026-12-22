@@ -86,6 +86,25 @@ def test_strict(empty_file: Path, options: tuple[str, ...], exit_code: int) -> N
     assert ("F002" in result.output) == ("--ignore" not in options)
 
 
+@pytest.mark.parametrize("output_format", ["text", "json"])
+def test_show_info(tmp_path: Path, output_format: str) -> None:
+    """
+    Test that problems that are common in good files are only printed with
+    --show-info, and never change the exit code.
+    """
+    path = tmp_path / "0000000000_4_EA"
+    shutil.copy(_GOOD_FILE, path)
+    options = ("--strict", "--format", output_format)
+    result = _run(*options, path)
+    assert result.exit_code == 0
+    assert "F007" not in result.stdout
+    result = _run(*options, "--show-info", path)
+    assert result.exit_code == 0
+    assert "F007" in result.stdout
+    if output_format == "text":
+        assert result.stdout.startswith("OK: ")
+
+
 def test_ignored_error(zeroed_file: Path) -> None:
     """Test that an ignored error does not change the exit code."""
     result = _run("--ignore", "F005", zeroed_file)

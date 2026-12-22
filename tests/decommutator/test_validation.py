@@ -51,14 +51,24 @@ _GOOD = _wrap(_packet(0x35E, _LENGTH_35E))
 
 def _validate(tmp_path: Path, contents: bytes) -> tuple[Finding, ...]:
     """Return the problems found in an instrument L0 file."""
-    path = tmp_path / "0000000000_0_EA"
+    # A name without a time, so that it is not compared with the packets
+    path = tmp_path / "l0_file"
     path.write_bytes(contents)
     return validate_l0(path).findings
+
+
+def _without_info(findings: tuple[Finding, ...]) -> list[Finding]:
+    """Leave out what is common in good files, like gaps in sequence counts."""
+    return [finding for finding in findings if finding.severity != Severity.INFO]
 
 
 def _set_header_bits(packet: bytes, header_bits: int) -> bytes:
     """Replace the version, type, and secondary header flag of a packet."""
     return bytes([header_bits << 3 | packet[0] & 0b111]) + packet[1:]
+
+
+# A mission elapsed time in 2026
+_MET = 523462907
 
 
 def _set_met(packet: bytes, met: int) -> bytes:
@@ -73,7 +83,8 @@ def _set_met(packet: bytes, met: int) -> bytes:
 def test_real_file(name: str) -> None:
     """Test that L0 files made in production have no problems."""
     result = validate_l0(_SSR_DIR / name)
-    assert result.findings == ()
+    # Gaps in sequence counts are common in good files
+    assert {finding.severity for finding in result.findings} <= {Severity.INFO}
     assert not result.has_errors
     assert result.size == (_SSR_DIR / name).stat().st_size
 
@@ -99,7 +110,7 @@ def test_packets_match_ccsdspy(name: str) -> None:
 def test_real_spacecraft_file() -> None:
     """Test that a spacecraft L0 file made in production has no problems."""
     result = validate_l0(_SC_L0_FILE, spacecraft=True, ptp=True, gzip=True)
-    assert result.findings == ()
+    assert {finding.severity for finding in result.findings} <= {Severity.INFO}
     assert result.packet_counts[0x257] > 0
 
 
@@ -279,12 +290,12 @@ def test_two_packets_with_same_problem(tmp_path: Path) -> None:
 
 def test_met_around_region(tmp_path: Path) -> None:
     """Test that the times of the packets around a region of zeros are given."""
-    before, after = (_set_met(_GOOD, met) for met in (1000, 2000))
+    before, after = (_set_met(_GOOD, _MET + s) for s in (0, 1000))
     (finding,) = _validate(tmp_path, before + bytes(500) + after * 3)
-    assert (finding.met_before, finding.met_after) == (1000, 2000)
+    assert (finding.met_before, finding.met_after) == (_MET, _MET + 1000)
 
     (finding,) = _validate(tmp_path, before + bytes(500))
-    assert (finding.met_before, finding.met_after) == (1000, None)
+    assert (finding.met_before, finding.met_after) == (_MET, None)
 
 
 def test_zeros_start_inside_packet(tmp_path: Path) -> None:
@@ -300,7 +311,7 @@ def test_zeros_start_inside_packet(tmp_path: Path) -> None:
 
     result = validate_l0(path)
 
-    (finding,) = result.findings
+    (finding,) = _without_info(result.findings)
     assert result.has_errors
     assert finding.code == "F005"
     # The data next to the zeros can also be zero, and checking resumes at
@@ -310,6 +321,79 @@ def test_zeros_start_inside_packet(tmp_path: Path) -> None:
     assert finding.met_before is not None
     assert finding.met_after is not None
     assert finding.met_before <= finding.met_after
+
+
+def _numbered(count: int, met: int) -> bytes:
+    """Make a SWEM packet with a sequence count and a mission elapsed time."""
+    packet = _set_met(_packet(0x341, 30), met)
+    return packet[:2] + (0xC000 | count).to_bytes(2) + packet[4:]
+
+
+@pytest.mark.parametrize(
+    ("packets", "expected"),
+    [
+        pytest.param([(5, 0), (6, 1), (7, 1)], [], id="valid"),
+        pytest.param([(16383, 0), (0, 1), (1, 2)], [], id="count starts again"),
+        pytest.param([(5, 0), (8, 1)], [("S401", ())], id="gap"),
+        pytest.param([(16382, 0), (2, 1)], [("S401", ())], id="gap at start of count"),
+        pytest.param([(5, 0), (5, 0)], [("S402", ())], id="same packet"),
+        pytest.param([(5, 0), (5, 1)], [("S402", ())], id="same count"),
+        pytest.param([(0, 0), (0, 1)], [], id="restart"),
+        pytest.param([(5, 0), (4, 1)], [("S403", ())], id="out of order"),
+        pytest.param([(5, 1), (4, 0)], [("S403", ("T502",))], id="both out of order"),
+        pytest.param([(5, 1), (6, 0)], [("T502", ())], id="earlier"),
+        pytest.param([(5, 0), (6, 10**9), (7, 1)], [("T501", ())], id="in future"),
+        pytest.param([(5, 0), (6, -_MET + 9), (7, 1)], [("T501", ())], id="in 2010"),
+        pytest.param([(5, 0), (6, -_MET), (7, 1)], [], id="not set"),
+    ],
+)
+def test_order(
+    tmp_path: Path,
+    packets: list[tuple[int, int]],
+    expected: list[tuple[str, tuple[str, ...]]],
+) -> None:
+    """Test packets with given sequence counts, and times relative to 2026."""
+    contents = b"".join(_numbered(count, _MET + met) for count, met in packets)
+    findings = _validate(tmp_path, contents)
+    assert [(f.code, f.symptoms) for f in findings] == expected
+
+
+def test_order_is_separate_for_each_apid(tmp_path: Path) -> None:
+    """Test that packets with different APIDs are not compared."""
+    contents = _numbered(5, _MET) + _GOOD + _numbered(6, _MET)
+    assert _validate(tmp_path, contents) == ()
+
+
+def test_order_after_skipped_region(tmp_path: Path) -> None:
+    """Test that packets lost in a bad region do not also give a gap."""
+    packets = [_numbered(count, _MET + count) for count in range(20)]
+    contents = b"".join(packets[:5]) + bytes(300) + b"".join(packets[15:])
+    assert [f.code for f in _validate(tmp_path, contents)] == ["F005"]
+
+
+@pytest.mark.parametrize(("lag", "expected"), [(-1, ["T503"]), (0, []), (10**7, [])])
+def test_wrapper_time(tmp_path: Path, lag: int, expected: list[str]) -> None:
+    """Test that a wrapper packet cannot be made before the packet in it."""
+    met = _MET - 10**8
+    contents = _set_met(_wrap(_set_met(_packet(0x360, 40), met)), met + lag)
+    assert [f.code for f in _validate(tmp_path, contents)] == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (f"{_MET - 10:010d}_4_EA", []),
+        (f"{_MET - 11:010d}_4_EA", ["F007"]),
+        (f"{_MET + 11:010d}_4_EA", ["F007"]),
+        ("renamed", []),
+    ],
+)
+def test_filename_time(tmp_path: Path, name: str, expected: list[str]) -> None:
+    """Test comparing the time in the filename with the first packet."""
+    path = tmp_path / name
+    # The time of the first packet is not set, so the second one is used
+    path.write_bytes(_numbered(0, 0) + _numbered(1, _MET))
+    assert [finding.code for finding in validate_l0(path).findings] == expected
 
 
 def test_split_packet(tmp_path: Path) -> None:
@@ -376,7 +460,9 @@ def test_spacecraft_packets(tmp_path: Path, packet: bytes, expected: list[str]) 
     path = tmp_path / "hsk.ptp"
     path.write_bytes(real + packet + real)
     result = validate_l0(path, spacecraft=True, ptp=True)
-    assert [finding.code for finding in result.findings] == expected
+    # The packets in the real file are repeated, so their counts are too
+    codes = [finding.code for finding in _without_info(result.findings)]
+    assert [code for code in codes if code != "S402"] == expected
 
 
 def test_spacecraft_packets_without_ptp(tmp_path: Path) -> None:
@@ -402,6 +488,7 @@ def test_codes() -> None:
         *("H101", "H102", "H103", "H104", "H110"),
         *("A201", "A202"),
         *("L301", "L302", "L303", "L304"),
+        *("S401", "S402", "S403", "T501", "T502", "T503", "F007"),
     }
 
 
@@ -450,8 +537,9 @@ def test_l0_to_l05_reports_findings(
             "(20 bytes in packet header)"
         )
     ]
-    assert [finding.code for finding in result.findings] == ["A201", "A201"]
-    (metadata,) = json.loads(json.dumps(result.to_metadata()))["findings"]
+    findings = _without_info(result.findings)
+    assert [finding.code for finding in findings] == ["A201", "A201"]
+    metadata, *_ = json.loads(json.dumps(result.to_metadata()))["findings"]
     assert (metadata["code"], metadata["count"], metadata["start"]) == ("A201", 2, 0)
 
 

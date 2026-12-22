@@ -159,7 +159,7 @@ def _format_text(
     """Return the text output for one L0 file."""
     if result.has_errors:
         status = "ERROR"
-    elif result.findings:
+    elif _has_problems(result, strict=True):
         status = "WARNING"
     else:
         status = "OK"
@@ -248,6 +248,14 @@ def _has_problems(result: ValidationResult, *, strict: bool) -> bool:
     help="Exit with a nonzero code for warnings as well as errors.",
 )
 @click.option(
+    "--show-info",
+    is_flag=True,
+    help=(
+        "Also print things that are common in good files, like gaps in "
+        "sequence counts. There can be thousands of them."
+    ),
+)
+@click.option(
     "--ignore",
     metavar="CODE",
     multiple=True,
@@ -260,7 +268,7 @@ def _has_problems(result: ValidationResult, *, strict: bool) -> bool:
     type=click.Choice(["text", "json"]),
     default="text",
     show_default=True,
-    help="The format of the output. JSON has every problem, whatever -v is.",
+    help="The format of the output. JSON has every problem, even without -v.",
 )
 @click.argument(
     "l0paths",
@@ -277,6 +285,7 @@ def validate_l0(  # ruff:ignore[PLR0913]
     spacecraft: bool,
     ptp: bool,
     strict: bool,
+    show_info: bool,
     ignore: tuple[str, ...],
     output_format: str,
     l0paths: tuple[pathlib.Path, ...],
@@ -294,9 +303,10 @@ def validate_l0(  # ruff:ignore[PLR0913]
         validate_l0 /path/to/ssr_telemetry/2026/215
 
     Each kind of problem has a code. The first letter is F for the file or
-    a region of it, H for packet headers, A for APIDs, and L for packet
-    lengths. An error means that data were lost or cannot be decoded, and
-    a warning means that something is unexpected. For a region that cannot
+    a region of it, H for packet headers, A for APIDs, L for packet
+    lengths, S for sequence counts, and T for times. An error means that
+    data were lost or cannot be decoded, and a warning means that
+    something is unexpected. For a region that cannot
     be decoded, the times of the packets before and after it are given, so
     that the data can be requested again.
 
@@ -335,10 +345,15 @@ def validate_l0(  # ruff:ignore[PLR0913]
             )
             result = dataclasses.replace(
                 result,
-                findings=tuple(f for f in result.findings if f.code not in ignore),
+                findings=tuple(
+                    f
+                    for f in result.findings
+                    if f.code not in ignore
+                    and (show_info or f.severity != Severity.INFO)
+                ),
             )
             n_errors += result.has_errors
-            n_warnings += bool(result.findings) and not result.has_errors
+            n_warnings += not result.has_errors and _has_problems(result, strict=True)
             has_problems = _has_problems(result, strict=strict)
             any_problems |= has_problems
             if quiet and not has_problems:
