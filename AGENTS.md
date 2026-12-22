@@ -151,6 +151,28 @@ not say that a check passes if it was skipped.
   supported Python version (`nox -s tests-3.14`), so examples in
   docstrings must pass there.
 
+## Files in the sdist and wheel
+
+- Everything in `src/pyfaradaycup/` is included in the sdist and wheel,
+  except for files that match `build-backend.source-exclude` in the
+  `[tool.uv]` table of `pyproject.toml`. A file excluded from the sdist is
+  also left out of the wheel.
+- Include each data file that the code reads at run time, and the text
+  description of each skeleton CDF file that is included. Tests in the
+  `tests` sessions run against the installed package, so they need these
+  files too.
+- Exclude data files in `src/pyfaradaycup/data/` that no code reads, such as
+  superseded versions and files kept only for reference. Before excluding a
+  file, check for code that finds it with a glob pattern or makes its name
+  from parts, and not only for its full name.
+- When code starts to read an excluded file, remove the file from
+  `source-exclude` in the same pull request. An editable install has the
+  excluded files, so code that needs one can work there and fail for users.
+- Put data that only the tests need in `_psp/`, which is not distributed.
+- After adding, removing, or excluding a data file, run `nox -s build` and
+  check the contents with `tar -tzf dist/*.tar.gz` and
+  `unzip -l dist/*.whl`.
+
 ## Conventions
 
 - Add tests for new functionality.
