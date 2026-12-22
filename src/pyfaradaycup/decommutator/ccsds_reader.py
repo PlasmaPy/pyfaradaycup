@@ -515,27 +515,28 @@ class _PacketProblems:
 
     Each problem is logged at the ``DEBUG`` level when it is found. The
     problems are then summarized with one warning for each kind, since a
-    corrupted file can have thousands of them.
+    corrupted file can have thousands of them. A packet is counted once
+    for each kind of problem, even if it is found in more than one way.
     """
 
     def __init__(self) -> None:
-        self._counts: collections.Counter[str] = collections.Counter()
+        self._starts: dict[str, set[int]] = {}
         self._first: dict[str, tuple[int, str]] = {}
 
     def add(self, start: int, problem: str, detail: str) -> None:
         """Record a problem with the packet that starts at byte ``start``."""
         logger.debug("Packet at byte %d: %s (%s)", start, problem, detail)
-        self._counts[problem] += 1
+        self._starts.setdefault(problem, set()).add(start)
         self._first.setdefault(problem, (start, detail))
 
     def log_warnings(self, path: str | os.PathLike[str]) -> None:
         """Log a warning for each kind of problem."""
-        for problem, count in self._counts.items():
+        for problem, starts in self._starts.items():
             start, detail = self._first[problem]
             logger.warning(
                 "%s: %d in %s, first at byte %d (%s)",
                 problem,
-                count,
+                len(starts),
                 pathlib.Path(path).resolve(),
                 start,
                 detail,

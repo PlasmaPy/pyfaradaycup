@@ -471,3 +471,19 @@ def test_corrupted_file(
 
     assert _packet_warnings(caplog, path) == expected
     assert result.packet_counts[0x35F] == expected_count
+
+
+def test_spacecraft_packet_counted_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    Test that a packet is counted once if its length differs from both
+    its definition file and its PTP header.
+    """
+    path = tmp_path / "hsk.ptp"
+    path.write_bytes(_ptp(_packet(0x081, 56), length=54 + 17) + bytes(2))
+    _read_file_sc(path, ptp=True)
+    assert _packet_warnings(caplog, path)[0] == (
+        "APID 0x081 packets with an unexpected length: 1 in hsk.ptp, "
+        "first at byte 17 (56 bytes in packet header, but expected 54)"
+    )
