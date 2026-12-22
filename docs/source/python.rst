@@ -50,6 +50,33 @@ files are written, whatever the value of ``raise_on_failure``. The
 ``l0_to_l05`` command line tool exits with code 65 in this case,
 rather than 1.
 
+Checking an L0 file for problems
+================================
+
+:func:`~pyfaradaycup.decommutator.validate_l0` looks for invalid packets
+and corrupted regions in an L0 file, without converting it:
+
+.. code-block:: python
+
+   from pyfaradaycup.decommutator import validate_l0
+
+   result = validate_l0("/path/to/0523462910_4_EA")
+   for finding in result.findings:
+       print(finding.code, finding.severity, finding.description, finding.message)
+
+Each :class:`~pyfaradaycup.decommutator.Finding` has a code for the kind
+of problem, its severity, and its position in the file. For a region
+that cannot be decoded, it also has the mission elapsed times of the
+packets before and after the region.
+:attr:`~pyfaradaycup.decommutator.ValidationResult.has_errors` is `True`
+if data were lost or cannot be decoded, rather than only being
+unexpected.
+
+:func:`~pyfaradaycup.decommutator.l0_to_l05` does the same checks, logs a
+warning for each kind of problem, and has the problems in
+:attr:`~pyfaradaycup.decommutator.DecommutationResult.findings`. They do
+not stop the L0 file from being converted.
+
 Using Dagster
 =============
 

@@ -62,6 +62,12 @@ import spiceypy
 from spacepy import pycdf
 
 from pyfaradaycup._paths import data_dir
+from pyfaradaycup.decommutator._validation import (
+    Finding,
+    _group_findings,
+    _log_findings,
+    validate_l0,
+)
 from pyfaradaycup.decommutator.ccsds_reader import _read_file, _read_file_sc
 from pyfaradaycup.utils._cdf import close_cdf, temporary_path
 
@@ -126,6 +132,13 @@ class DecommutationResult:
     elapsed: float
     """How long the conversion took, in seconds."""
 
+    findings: tuple[Finding, ...] = ()
+    """
+    The problems with the L0 file that were found by
+    `~pyfaradaycup.decommutator.validate_l0`. They do not affect
+    ``succeeded``.
+    """
+
     @property
     def succeeded(self) -> bool:
         """Whether every APID was converted."""
@@ -155,6 +168,9 @@ class DecommutationResult:
         dict of str to object
             Every field of the result, and ``succeeded``. Paths are
             converted to strings, and APIDs to strings like ``"0x35E"``.
+            Since a corrupted file can have thousands of problems,
+            ``findings`` has only the first one with each code and APID,
+            and a ``count`` of how many there are.
         """
         return {
             "l0file": str(self.l0file),
@@ -168,6 +184,10 @@ class DecommutationResult:
             "software_versions": dict(self.software_versions),
             "hostname": self.hostname,
             "elapsed": self.elapsed,
+            "findings": [
+                {"count": len(group), **group[0].to_dict()}
+                for group in _group_findings(self.findings).values()
+            ],
         }
 
 
@@ -404,10 +424,11 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
     caller such as a Dagster asset cannot mistake a partial conversion
     for a successful one.
 
-    Warnings are logged if the L0 file has packets with an invalid APID
-    or an unexpected length, with one warning for each kind of problem
-    that gives the number of packets and the position of the first. They
-    do not change which packets are converted.
+    The L0 file is checked with `~pyfaradaycup.decommutator.validate_l0`.
+    A warning is logged for each kind of problem, with the number of
+    problems and the position of the first, and the problems are in the
+    ``findings`` attribute of the result. They do not change which
+    packets are converted.
 
     The SPICE kernels that this function loads are unloaded when it
     returns or raises, so it can be called more than once in the same
@@ -490,6 +511,10 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
     if not sclk_path:
         msg = "Could not find SCLK kernel"
         raise RuntimeError(msg)
+
+    # Look for problems with the L0 file, which do not stop the conversion
+    validation = validate_l0(l0file, spacecraft=spacecraft, ptp=ptp, gzip=gzip)
+    _log_findings(validation)
 
     # Read in the L0 file into a python SPC data structure
     if spacecraft:
@@ -661,6 +686,7 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
         software_versions=software_versions,
         hostname=hostname,
         elapsed=time.perf_counter() - starttime,
+        findings=validation.findings,
     )
 
     logger.info(
