@@ -6,6 +6,7 @@ For historical reasons, the output files are named `*_L1.cdf`.
 - `main.py` defines the `l0_to_l05` command line tool.
 - `_l0_to_l05.py` defines the `l0_to_l05` function, which does the conversion for one L0 file.
 - `ccsds_reader.py` reads the CCSDS packets from an L0 file.
+- `validate_main.py` defines the `validate_l0` command line tool.
 - `_validation.py` defines the `validate_l0` function, which finds invalid packets and corrupted regions in an L0 file.
 
 The remaining tasks are in [`TODO.md`](./TODO.md).
@@ -29,7 +30,8 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than th
 Packets are found by searching an L0 file for the headers of supported APIDs, so a packet with a corrupted header is passed over.
 To make such problems visible, `validate_l0` in `_validation.py` steps through the file from one packet to the next.
 It returns a `ValidationResult` with a `Finding` for each problem.
-`l0_to_l05` calls it, logs one warning for each kind of problem, and has the findings in its result.
+The `validate_l0` command line tool prints the findings as text or JSON, with the times around each region that cannot be decoded, so that the data can be requested again.
+`l0_to_l05` also calls it, logs one warning for each kind of problem, and has the findings in its result.
 The findings do not change which packets are converted, so the CDF files are the same with or without them.
 
 ### Codes
@@ -93,6 +95,7 @@ Checking resumes at the next expected header that is followed by at least two mo
 
 `ccsdspy.utils.validate` in `ccsdspy` 2.1.0 checks for unknown APIDs, truncated files, and missing sequence counts.
 However, it cannot resume after an invalid packet, and it does not give the positions of problems, read PTP headers, or look inside of SWEM wrapper packets.
+It is only used in the tests, to check that the packets found in good files are the same.
 
 ## SPICE kernels
 
