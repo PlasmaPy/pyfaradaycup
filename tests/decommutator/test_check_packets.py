@@ -6,11 +6,15 @@ import gzip
 import logging
 import struct
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from pyfaradaycup.decommutator import l0_to_l05
 from pyfaradaycup.decommutator.ccsds_reader import _read_file, _read_file_sc
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _PSP = Path(__file__).parent.parent.parent / "_psp"
 _SSR_DIR = _PSP / "data" / "sci" / "sweap" / "raw" / "ssr" / "2026" / "215"
@@ -273,3 +277,197 @@ def test_l0_to_l05_warns(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> No
         f"Packets with invalid APID 0x355: 1 in {path}, first at byte 0 "
         "(20 bytes in packet header)"
     )
+
+
+# The positions in 0523462904_2_EA of the first SPC packet, which has APID
+# 0x35F, and of the 80-byte wrapper packet that it is in
+_WRAPPER_START = 3770
+_PACKET_START = _WRAPPER_START + 12
+
+
+def _change_length(contents: bytearray, start: int, change: int) -> None:
+    """Change the length in the header of the packet at ``start``."""
+    (length,) = struct.unpack_from(">H", contents, start + 4)
+    struct.pack_into(">H", contents, start + 4, length + change)
+
+
+def _change_apid(contents: bytearray, start: int, apid: int) -> None:
+    """Change the APID in the header of the packet at ``start``."""
+    struct.pack_into(">H", contents, start, 0x0800 | apid)
+
+
+def _resize_packet(
+    contents: bytearray, wrapper_start: int, wrapper_length: int, change: int
+) -> None:
+    """
+    Add or remove bytes at the end of the packet in a wrapper packet.
+
+    The lengths in the headers of both packets are updated to match.
+    """
+    end = wrapper_start + wrapper_length
+    if change > 0:
+        contents[end:end] = bytes(change)
+    else:
+        del contents[end + change : end]
+    _change_length(contents, wrapper_start, change)
+    _change_length(contents, wrapper_start + 12, change)
+
+
+def _packet_warnings(caplog: pytest.LogCaptureFixture, path: Path) -> list[str]:
+    """Return the warnings from reading ``path``, with only its name."""
+    return [
+        record.getMessage().replace(str(path.resolve()), path.name)
+        for record in caplog.records
+        if record.levelno >= logging.WARNING and record.name.endswith("ccsds_reader")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "expected_count", "expected"),
+    [
+        pytest.param(lambda _: None, 129, [], id="unmodified"),
+        pytest.param(
+            lambda contents: _change_length(contents, _PACKET_START, 4),
+            129,
+            [
+                (
+                    "APID 0x35f packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 3782 "
+                    "(72 bytes in packet header, but 68 in wrapper packet)"
+                )
+            ],
+            id="length in header too long",
+        ),
+        pytest.param(
+            lambda contents: _change_length(contents, _PACKET_START, -4),
+            128,
+            [
+                (
+                    "APID 0x35f packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 3782 "
+                    "(64 bytes in packet header, but 68 in wrapper packet)"
+                )
+            ],
+            id="length in header too short",
+        ),
+        pytest.param(
+            lambda contents: _resize_packet(contents, _WRAPPER_START, 80, 4),
+            129,
+            [
+                (
+                    "APID 0x35f packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 3782 "
+                    "(72 bytes in packet header, but this does not fit its layout)"
+                )
+            ],
+            id="packet too long",
+        ),
+        pytest.param(
+            lambda contents: _resize_packet(contents, _WRAPPER_START, 80, -4),
+            128,
+            [
+                (
+                    "APID 0x35f packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 3782 "
+                    "(64 bytes in packet header, but this does not fit its layout)"
+                )
+            ],
+            id="packet too short",
+        ),
+        pytest.param(
+            lambda contents: _change_length(contents, _WRAPPER_START, 4),
+            129,
+            [
+                (
+                    "APID 0x35f packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 3782 "
+                    "(68 bytes in packet header, but 72 in wrapper packet)"
+                ),
+                (
+                    "Invalid packet headers: 1 in 0523462904_2_EA, first at byte 3854 "
+                    "(the length of the previous packet may be wrong)"
+                ),
+            ],
+            id="length in wrapper header too long",
+        ),
+        pytest.param(
+            lambda contents: _change_length(contents, _WRAPPER_START, -4),
+            129,
+            [
+                (
+                    "APID 0x35f packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 3782 "
+                    "(68 bytes in packet header, but 64 in wrapper packet)"
+                ),
+                (
+                    "Invalid packet headers: 1 in 0523462904_2_EA, first at byte 3846 "
+                    "(the length of the previous packet may be wrong)"
+                ),
+            ],
+            id="length in wrapper header too short",
+        ),
+        pytest.param(
+            lambda contents: _change_apid(contents, _PACKET_START, 0x355),
+            128,
+            [
+                (
+                    "Packets with invalid APID 0x355: 1 in 0523462904_2_EA, "
+                    "first at byte 3782 (68 bytes in packet header)"
+                )
+            ],
+            id="invalid APID",
+        ),
+        pytest.param(
+            lambda contents: _change_apid(contents, _WRAPPER_START, 0x355),
+            128,
+            [
+                (
+                    "Packets with invalid APID 0x355: 1 in 0523462904_2_EA, "
+                    "first at byte 3770 (80 bytes in packet header)"
+                )
+            ],
+            id="invalid APID in wrapper header",
+        ),
+        # The last packet in the file has 20 bytes, and is not from SPC
+        pytest.param(
+            lambda contents: contents.__delitem__(slice(-8, None)),
+            129,
+            [
+                (
+                    "APID 0x344 packets with an unexpected length: 1 in "
+                    "0523462904_2_EA, first at byte 151558 "
+                    "(20 bytes in packet header, but 12 left in file)"
+                )
+            ],
+            id="file ends within packet",
+        ),
+        pytest.param(
+            lambda contents: contents.__delitem__(slice(-17, None)),
+            129,
+            [
+                (
+                    "Incomplete packet headers: 1 in 0523462904_2_EA, "
+                    "first at byte 151558 (the file ends within the header)"
+                )
+            ],
+            id="file ends within header",
+        ),
+    ],
+)
+def test_corrupted_file(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    corrupt: Callable[[bytearray], None],
+    expected_count: int,
+    expected: list[str],
+) -> None:
+    """Test the warnings from `l0_to_l05` for a corrupted copy of a real file."""
+    path = tmp_path / "0523462904_2_EA"
+    contents = bytearray((_SSR_DIR / path.name).read_bytes())
+    corrupt(contents)
+    path.write_bytes(contents)
+
+    result = l0_to_l05(path, l05dir=tmp_path, raise_on_failure=True)
+
+    assert _packet_warnings(caplog, path) == expected
+    assert result.packet_counts[0x35F] == expected_count
