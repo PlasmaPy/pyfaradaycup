@@ -29,8 +29,44 @@ from pyfaradaycup._paths import data_dir
 
 if TYPE_CHECKING:
     import os
+    from collections.abc import Callable, Iterable, Iterator
 
 logger = logging.getLogger(__name__)
+
+# The APIDs of the SWEM wrapper packets that contain instrument packets
+_WRAPPER_APIDS = range(0x348, 0x351)
+
+# The APIDs that are expected in SWEAP L0 files, including those of the
+# SWEM and the SPAN instruments. The packet definitions in sweap_tlm.blk
+# only cover some of these, so this is instead every APID found in about
+# 14,000 L0 files from between 2018 and 2026.
+_SWEAP_APIDS = frozenset(
+    itertools.chain(
+        range(0x340, 0x355),
+        range(0x35E, 0x368),
+        range(0x36D, 0x378),
+        range(0x37D, 0x3B0),
+        range(0x3B8, 0x3BC),
+        range(0x3BE, 0x3C0),
+    )
+)
+
+# The lengths in bytes of a CCSDS primary header, of the header of a SWEM
+# wrapper packet, and of a PTP header
+_PRIMARY_HEADER_LENGTH = 6
+_WRAPPER_HEADER_LENGTH = 12
+_PTP_HEADER_LENGTH = 17
+
+# The first five bits of every packet: version 0, type 0 (telemetry), and
+# a secondary header flag of 1
+_HEADER_BITS = 0b00001
+
+# SPC science packets are padded to a multiple of this many bytes
+_SPC_PADDING = 4
+
+# The possible lengths in bytes of spacecraft APID 0x256 packets, which
+# differ from the length in the spacecraft housekeeping definition files
+_LENGTHS_0X256 = (0x098D + 7, 0x0A91 + 7)
 
 
 def _file2bytestr(
@@ -148,6 +184,9 @@ def _read_file(
     data directory. A summary of the number of packets found for each
     APID is logged, and the reason each packet was rejected is logged
     at the ``DEBUG`` level.
+
+    A warning is logged if the file has packets with an invalid APID or
+    an unexpected length. This does not change which packets are read.
     """
     # make sure the file can be read
     path = _choose_file(path)
@@ -156,7 +195,6 @@ def _read_file(
     bytestr = _file2bytestr(path, gzip=gzip)
 
     # define the apids that are ok
-    wrapper_apids = range(0x348, 0x351)
     ok_apids = [0x351, 0x352, 0x353, 0x354, 0x35E, 0x35F]
 
     # create a dictionary that we can store data in
@@ -184,7 +222,7 @@ def _read_file(
     # 0x348 through 0x350 is a SWEM wrapper apid, 0x351,0x352,0x353,0x354,0x35e,0x35f are SPC APIDs
     pattern = struct.pack("1B", 0x0B)
     pattern += b"["
-    for wrap_ap in wrapper_apids:  # allowable wrapper apids
+    for wrap_ap in _WRAPPER_APIDS:  # allowable wrapper apids
         pattern += struct.pack("1B", wrap_ap & 255)
     pattern += b"]"
     pattern += b"." * 10
@@ -197,6 +235,15 @@ def _read_file(
     # Find all occurrences of the beginning of a packet
     pkt_inds = np.array(
         [(m.start(0), m.end(0)) for m in re.finditer(pattern, bytestr, re.DOTALL)]
+    )
+    _check_packets(
+        path,
+        bytestr,
+        candidates=[start for start, _ in pkt_inds],
+        valid_apids=_SWEAP_APIDS,
+        check_packet=lambda start, length, problems: _check_instrument_packet(
+            bytestr, start, length, apidformat, problems
+        ),
     )
     if pkt_inds.size == 0:
         logger.warning("No packets found in %s", pathlib.Path(path).resolve())
@@ -265,6 +312,9 @@ def _read_file_sc(  # ruff:ignore[C901, PLR0912, PLR0915]
     A summary of the number of packets found for each APID is logged,
     and the reason each packet was rejected is logged at the ``DEBUG``
     level.
+
+    A warning is logged if the file has packets with an invalid APID or
+    an unexpected length. This does not change which packets are read.
     """
     # make sure the file can be read
     path = _choose_file(path)
@@ -423,6 +473,20 @@ def _read_file_sc(  # ruff:ignore[C901, PLR0912, PLR0915]
     pkt_inds = np.array(
         [(m.start(0), m.end(0)) for m in re.finditer(pattern, bytestr, re.DOTALL)]
     )
+    expected_lengths: dict[int, tuple[int, ...]] = {
+        apid: (int(length) + 7,) for apid, length in lengths.items()
+    } | {0x256: _LENGTHS_0X256}
+    _check_packets(
+        path,
+        bytestr,
+        # The pattern for PTP files starts 2 bytes into the PTP header
+        candidates=[start - 2 if ptp else start for start, _ in pkt_inds],
+        valid_apids=_spacecraft_apids(),
+        check_packet=lambda start, length, problems: _check_spacecraft_packet(
+            bytestr, start, length, expected_lengths, problems
+        ),
+        ptp=ptp,
+    )
     if pkt_inds.size == 0:
         logger.warning("No packets found in %s", pathlib.Path(path).resolve())
         return data
@@ -443,6 +507,319 @@ def _read_file_sc(  # ruff:ignore[C901, PLR0912, PLR0915]
     )
 
     return data
+
+
+class _PacketProblems:
+    """
+    Count the problems with the packets in an L0 file.
+
+    Each problem is logged at the ``DEBUG`` level when it is found. The
+    problems are then summarized with one warning for each kind, since a
+    corrupted file can have thousands of them. A packet is counted once
+    for each kind of problem, even if it is found in more than one way.
+    """
+
+    def __init__(self) -> None:
+        self._starts: dict[str, set[int]] = {}
+        self._first: dict[str, tuple[int, str]] = {}
+
+    def add(self, start: int, problem: str, detail: str) -> None:
+        """Record a problem with the packet that starts at byte ``start``."""
+        logger.debug("Packet at byte %d: %s (%s)", start, problem, detail)
+        self._starts.setdefault(problem, set()).add(start)
+        self._first.setdefault(problem, (start, detail))
+
+    def log_warnings(self, path: str | os.PathLike[str]) -> None:
+        """Log a warning for each kind of problem."""
+        for problem, starts in self._starts.items():
+            start, detail = self._first[problem]
+            logger.warning(
+                "%s: %d in %s, first at byte %d (%s)",
+                problem,
+                len(starts),
+                pathlib.Path(path).resolve(),
+                start,
+                detail,
+            )
+
+
+def _check_packets(  # ruff:ignore[PLR0913]
+    path: str | os.PathLike[str],
+    bytestr: bytes,
+    *,
+    candidates: Iterable[int],
+    valid_apids: frozenset[int],
+    check_packet: Callable[[int, int, _PacketProblems], None],
+    ptp: bool = False,
+) -> None:
+    """
+    Log warnings about invalid APIDs and packet lengths in an L0 file.
+
+    Packets are decoded after searching for the headers of supported
+    APIDs, which passes over any packet with an unexpected header. This
+    function instead steps from each packet to the next, using the
+    length in each header.
+
+    Parameters
+    ----------
+    path : str or path-like
+        Path to the L0 file, for the warnings.
+
+    bytestr : bytes
+        The contents of the L0 file.
+
+    candidates : iterable of int
+        The increasing positions where packets (or their PTP headers)
+        were found by searching. After a packet header or length that
+        cannot be right, checking resumes at the next of these.
+
+    valid_apids : frozenset of int
+        The APIDs that are allowed.
+
+    check_packet : callable
+        A function that is given the position and length in bytes of
+        each packet with a valid APID, and the `_PacketProblems` to add
+        any problems to.
+
+    ptp : bool, optional
+        If `True`, each packet is preceded by a PTP header.
+    """
+    problems = _PacketProblems()
+    remaining = iter(candidates)
+    offset = _PTP_HEADER_LENGTH if ptp else 0
+    pointer: int | None = 0
+
+    while pointer is not None and pointer < len(bytestr):
+        start = pointer + offset
+        header = _primary_header(bytestr, start)
+        if header is None:
+            problems.add(
+                start, "Incomplete packet headers", "the file ends within the header"
+            )
+            break
+
+        header_bits, apid, _, length = header
+        if header_bits != _HEADER_BITS:
+            problems.add(
+                start,
+                "Invalid packet headers",
+                "the length of the previous packet may be wrong",
+            )
+            pointer = _next_candidate(remaining, pointer)
+            continue
+
+        is_valid = apid in valid_apids
+        if not is_valid:
+            _add_invalid_apid(problems, start, apid, length)
+
+        if start + length > len(bytestr):
+            _add_length_problem(
+                problems, start, apid, length, f"{len(bytestr) - start} left in file"
+            )
+            pointer = _next_candidate(remaining, pointer)
+            continue
+
+        if is_valid:
+            check_packet(start, length, problems)
+
+        next_pointer = (
+            _check_ptp_length(bytestr, pointer, apid, length, problems)
+            if ptp
+            else start + length
+        )
+
+        if not is_valid:
+            # The length may be as wrong as the APID, so only use it if it
+            # leads to another packet
+            following = _primary_header(bytestr, next_pointer + offset)
+            if following is not None and following[0] != _HEADER_BITS:
+                pointer = _next_candidate(remaining, pointer)
+                continue
+        pointer = next_pointer
+
+    problems.log_warnings(path)
+
+
+def _check_ptp_length(
+    bytestr: bytes, pointer: int, apid: int, length: int, problems: _PacketProblems
+) -> int:
+    """
+    Check the length of a packet against the PTP header at ``pointer``.
+
+    Returns the position of the next PTP header.
+    """
+    # A PTP header starts with the length of itself and the packet
+    ptp_length = int.from_bytes(bytestr[pointer : pointer + 2])
+    if ptp_length != length + _PTP_HEADER_LENGTH:
+        _add_length_problem(
+            problems,
+            pointer + _PTP_HEADER_LENGTH,
+            apid,
+            length,
+            f"{ptp_length - _PTP_HEADER_LENGTH} in PTP header",
+        )
+    # Always move forward, even if the PTP length is wrong
+    return pointer + max(ptp_length, _PTP_HEADER_LENGTH)
+
+
+def _primary_header(bytestr: bytes, start: int) -> tuple[int, int, int, int] | None:
+    """
+    Decode the 6-byte CCSDS primary header at ``start``.
+
+    Returns the first five bits (the version, type, and secondary header
+    flag), the APID, the group flags, and the length of the whole packet
+    in bytes, or `None` if the file ends before the end of the header.
+    """
+    if start + _PRIMARY_HEADER_LENGTH > len(bytestr):
+        return None
+    word, sequence, data_length = struct.unpack_from(">HHH", bytestr, start)
+    # The header has the number of bytes after the primary header, minus 1
+    length = data_length + _PRIMARY_HEADER_LENGTH + 1
+    return word >> 11, word & 0x7FF, sequence >> 14, length
+
+
+def _next_candidate(candidates: Iterator[int], pointer: int) -> int | None:
+    """Return the first candidate after ``pointer``, or `None`."""
+    return next((start for start in candidates if start > pointer), None)
+
+
+def _add_invalid_apid(
+    problems: _PacketProblems, start: int, apid: int, length: int
+) -> None:
+    """Record that a packet has an APID that is not expected."""
+    problems.add(
+        start,
+        f"Packets with invalid APID {apid:#05x}",
+        f"{length} bytes in packet header",
+    )
+
+
+def _add_length_problem(
+    problems: _PacketProblems, start: int, apid: int, length: int, expected: str
+) -> None:
+    """Record that a packet does not have the expected length."""
+    problems.add(
+        start,
+        f"APID {apid:#05x} packets with an unexpected length",
+        f"{length} bytes in packet header, but {expected}",
+    )
+
+
+def _check_instrument_packet(
+    bytestr: bytes,
+    start: int,
+    length: int,
+    layouts: dict[int, APID | None],
+    problems: _PacketProblems,
+) -> None:
+    """
+    Check the instrument packet inside of a SWEM wrapper packet.
+
+    ``start`` and ``length`` are for the wrapper packet. Other packets,
+    which are from the SWEM itself, are not checked further.
+    """
+    wrapper = _primary_header(bytestr, start)
+    if wrapper is None or wrapper[1] not in _WRAPPER_APIDS:
+        return
+
+    # An instrument packet can be split among several wrapper packets.
+    # Group flags of 1 mean the first part, 3 mean a packet that is not
+    # split, and 0 and 2 mean later parts, which have no instrument header.
+    group_flags = wrapper[2]
+    if group_flags not in (1, 3):
+        return
+
+    inner_start = start + _WRAPPER_HEADER_LENGTH
+    available = length - _WRAPPER_HEADER_LENGTH
+    if available < _PRIMARY_HEADER_LENGTH:
+        _add_length_problem(
+            problems, start, wrapper[1], length, "too short for an instrument packet"
+        )
+        return
+
+    inner = _primary_header(bytestr, inner_start)
+    assert inner is not None  # ruff:ignore[S101]
+    header_bits, apid, _, inner_length = inner
+    if header_bits != _HEADER_BITS:
+        problems.add(
+            inner_start,
+            "Invalid instrument packet headers",
+            f"in an APID {wrapper[1]:#05x} wrapper packet",
+        )
+        return
+    if apid not in _SWEAP_APIDS:
+        _add_invalid_apid(problems, inner_start, apid, inner_length)
+
+    if group_flags == 3 and inner_length != available:  # ruff:ignore[PLR2004]
+        _add_length_problem(
+            problems, inner_start, apid, inner_length, f"{available} in wrapper packet"
+        )
+        return
+
+    layout = layouts.get(apid)
+    if layout is not None and not _is_layout_length(layout, inner_length):
+        _add_length_problem(
+            problems, inner_start, apid, inner_length, "this does not fit its layout"
+        )
+
+
+def _is_layout_length(layout: APID, length: int) -> bool:
+    """
+    Return whether a packet of ``length`` bytes fits the layout of an SPC packet.
+
+    A packet has either a fixed length, or a fixed part followed by a
+    whole number of measurements and any padding needed to make the
+    length a multiple of 4 bytes.
+    """
+    n_repeated = len(getattr(layout, "sw_data_vars", []))
+    n_fixed = len(layout.bits) - n_repeated
+    fixed = sum(layout.bits[:n_fixed]) // 8
+    measurement = sum(layout.bits[n_fixed:]) // 8
+    if not measurement:
+        return length == fixed
+    if length < fixed:
+        return False
+    extra = (length - fixed) % measurement
+    return extra in (0, -(length - extra) % _SPC_PADDING)
+
+
+def _check_spacecraft_packet(
+    bytestr: bytes,
+    start: int,
+    length: int,
+    expected_lengths: dict[int, tuple[int, ...]],
+    problems: _PacketProblems,
+) -> None:
+    """Check the length of a spacecraft packet, if its APID is one that is read."""
+    header = _primary_header(bytestr, start)
+    if header is None:
+        return
+    apid = header[1]
+    expected = expected_lengths.get(apid)
+    if expected is not None and length not in expected:
+        _add_length_problem(
+            problems,
+            start,
+            apid,
+            length,
+            f"expected {' or '.join(str(n) for n in expected)}",
+        )
+
+
+def _spacecraft_apids() -> frozenset[int]:
+    """
+    Return the APIDs in any of the spacecraft housekeeping definition files.
+
+    All of the files are used, rather than only the one for the date of
+    the L0 file, because some APIDs are missing from the newer ones.
+    """
+    return frozenset(
+        int(apid, 16)
+        for blk_path in (data_dir / "sc_hk_def").glob("*.blk")
+        for apid in re.findall(
+            r"^SC_HK_0x([0-9A-F]{3})", blk_path.read_text(), re.MULTILINE
+        )
+    )
 
 
 def _log_packet_summary(

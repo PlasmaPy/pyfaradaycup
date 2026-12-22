@@ -23,6 +23,26 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than th
 - `DecommutationResult.to_metadata` returns the result in a form that can be used as the metadata of an asset materialization.
 - `tests/decommutator/test_dagster.py` converts an L0 file in an asset, and runs only in `nox -s dagster_with_coverage`.
 
+## Checking the packets
+
+Packets are found by searching an L0 file for the headers of supported APIDs, so a packet with a corrupted header is passed over.
+To make such problems visible, `_check_packets` also steps through the file from one packet to the next, and logs these problems as warnings.
+There is one warning for each kind of problem, with the number of packets and the position of the first, and each packet is logged at the `DEBUG` level.
+The warnings do not change which packets are converted, so the CDF files are the same with or without them.
+
+- **Invalid APIDs.**
+  For instrument files, the valid APIDs (`_SWEAP_APIDS`) are those found in a sample of about 14,000 L0 files, because `sweap_tlm.blk` does not define all of the APIDs from the SWEM and SPAN.
+  They are not from a specification, so an APID that is valid but rare could be missing.
+  For spacecraft files, they are the APIDs in any of the files in `sc_hk_def/`.
+- **Unexpected lengths.**
+  An instrument packet should fill the SWEM wrapper packet that it is in, unless it is split among several of them.
+  An SPC packet should also fit its layout in `sweap_tlm.blk`: a fixed length for housekeeping, or a whole number of measurements for science data, with any padding needed to reach a multiple of 4 bytes.
+  A spacecraft packet should have the length in the definition file for its date, except that APID 0x256 has two known lengths, and in a PTP file it should match the PTP header.
+  No packet should extend past the end of the file.
+- **Invalid headers.**
+  If there is no packet header where the previous packet ends, then the length of the previous packet may be wrong.
+  Checking resumes at the next packet found by searching.
+
 ## SPICE kernels
 
 The SPICE kernels are loaded after an L0 file is read, and only if it has packets, because many L0 files have none and loading the kernels takes longer than the rest of their conversion.
