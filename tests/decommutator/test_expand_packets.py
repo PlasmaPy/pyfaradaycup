@@ -145,13 +145,41 @@ def test_integration_time_not_power_of_2(caplog: pytest.LogCaptureFixture) -> No
     assert list(result["CCSDS_MET"]) == [100, 100, 101, 101]
     warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings == [
-        "The reported IT+ST for APID 0x353 is not a power of 2; using IT=6, ST=2",
+        (
+            "2 APID 0x353 packets report an invalid IT+ST that is not a power of 2 "
+            "(IT/ST: 5/1), so the FPGA should have used its defaults. Their times "
+            "assume IT=6, ST=2; the CDF keeps the reported values."
+        ),
         (
             "Skipped 1 APID 0x353 packets whose IT+ST was not a power of 2 and "
             "differed from the packets before and after"
         ),
     ]
     assert "Skipping APID 0x353 packet 2" in caplog.messages
+
+
+def test_several_invalid_integration_times(caplog: pytest.LogCaptureFixture) -> None:
+    """
+    Test that one warning lists each IT and ST that was reported, and that
+    the reported values are kept in the data.
+    """
+    dat = _science_packets(0x353, [5, 4, 6], [2, 2, 2], [[0, 1], [0, 1], [0, 1]])
+    with caplog.at_level(logging.WARNING, logger="pyfaradaycup"):
+        result = _cdf351_353_354(None, dat, nocdf=True)  # ty: ignore[invalid-argument-type]
+    assert result is not None
+    assert list(result["SW_SPC_INTTIME"]) == [5, 5, 4, 4, 6, 6]
+    assert list(result["SW_SPC_SERVTIME"]) == [2] * 6
+    (message,) = caplog.messages
+    assert message.startswith("2 APID 0x353 packets report an invalid IT+ST ")
+    assert "(IT/ST: 4/2, 5/2)" in message
+
+
+def test_valid_integration_times(caplog: pytest.LogCaptureFixture) -> None:
+    """Test that there is no warning if every IT + ST is a power of 2."""
+    dat = _science_packets(0x353, [6, 6, 12], [2, 2, 4], [[0, 1], [0, 1], [0, 1]])
+    with caplog.at_level(logging.WARNING, logger="pyfaradaycup"):
+        _cdf351_353_354(None, dat, nocdf=True)  # ty: ignore[invalid-argument-type]
+    assert caplog.messages == []
 
 
 @pytest.mark.parametrize("bad", [0, 1])
