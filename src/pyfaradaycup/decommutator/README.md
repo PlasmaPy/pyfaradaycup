@@ -30,7 +30,10 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than th
 Packets are found by searching an L0 file for the headers of supported APIDs, so a packet with a corrupted header is passed over.
 To make such problems visible, `validate_l0` in `_validation.py` steps through the file from one packet to the next.
 It returns a `ValidationResult` with a `Finding` for each problem.
-The `validate_l0` command line tool prints the findings as text or JSON, with the times around each region that cannot be decoded, so that the data can be requested again.
+The `validate_l0` command line tool prints the findings as text or JSON, with the times of the packets before and after each problem, so that the data can be requested again.
+For problems with single packets, the text output has one time range for each kind of problem and APID unless `-v` is given.
+The times are from the outer packets, so for SWEAP instrument files they are when the wrapper packets were made, which can be long after the instrument packets inside of them.
+There are no times for F001, F002, F003, and F007.
 `l0_to_l05` also calls it, logs one warning for each kind of error or warning, and has the findings in its result.
 The findings do not change which packets are converted, so the CDF files are the same with or without them.
 

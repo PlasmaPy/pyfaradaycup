@@ -172,8 +172,23 @@ def test_verbose_lists_every_problem(tmp_path: Path) -> None:
     assert "bytes 20-40" not in _run(path).stdout
     result = _run("-v", path)
     assert "A201 error: Unknown APID (APID 0x355): 2\n" in result.stdout
-    assert "    bytes 0-20: 20 bytes in packet header\n" in result.stdout
-    assert "    bytes 20-40: 20 bytes in packet header\n" in result.stdout
+    for position in ("bytes 0-20", "bytes 20-40"):
+        assert f"    {position}, between start of file and 2026-08-0" in result.stdout
+    assert result.stdout.count("): 20 bytes in packet header\n") == 2  # ruff:ignore[PLR2004]
+
+
+def test_time_range_of_packets() -> None:
+    """Test that problems with single packets have one time range for each code."""
+    findings = (
+        Finding("L302", 0, 5, "first", met_before=30, met_after=31),
+        Finding("L302", 10, 15, "second", met_before=20, met_after=21),
+        Finding("L304", 20, 25, "third", met_before=40),
+    )
+    result = ValidationResult(Path("l0"), 200, {}, findings)
+    text = validate_main._format_text(result, {20: "UTC"}, show_all=False)
+    lines = text.splitlines()
+    assert lines[2] == "    between UTC (MET 20) and MET 31"
+    assert lines[4] == "    between MET 40 and end of file"
 
 
 def test_many_regions() -> None:

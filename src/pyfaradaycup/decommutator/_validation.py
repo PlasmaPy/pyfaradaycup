@@ -179,14 +179,15 @@ class Finding:
 
     met_before: int | None = None
     """
-    For a region that cannot be decoded, the mission elapsed time in
-    seconds of the last packet before it.
+    The mission elapsed time in seconds of the last packet before the
+    problem, or `None` if there is none. For SWEAP instrument files, this
+    is the time of the wrapper packet.
     """
 
     met_after: int | None = None
     """
-    For a region that cannot be decoded, the mission elapsed time in
-    seconds of the first packet after it.
+    The mission elapsed time in seconds of the first packet after the
+    problem, or `None` if there is none.
     """
 
     @property
@@ -486,7 +487,9 @@ class _PacketChecker:
         # The APIDs that were counted for the latest packet, which are more
         # than one for a packet inside of a wrapper packet
         self._counted: list[int] = []
+        # The latest time, and whether it is from the packet being checked
         self._met: int | None = None
+        self._met_is_new = False
         self.first_met: int | None = None
         now = datetime.datetime.now(datetime.UTC)
         # Allow for the clock of this computer being a day behind
@@ -494,8 +497,8 @@ class _PacketChecker:
         # The sequence count and MET of the latest packet with each APID,
         # with whether the packet was in a wrapper packet
         self._latest: dict[tuple[int, bool], tuple[int, int | None]] = {}
-        # The index of a finding that needs the MET of the next packet
-        self._needs_met: int | None = None
+        # The index of the first finding that needs the MET of a later packet
+        self._needs_met = 0
 
     def check_packet(self, start: int, length: int) -> None:
         """Check a packet with an expected APID."""
@@ -511,13 +514,39 @@ class _PacketChecker:
         # The position of the previous packet, if this one is next to it
         previous: int | None = None
         while pointer < len(self.contents):
+            met_before = self._met
+            self._met_is_new = False
+            n_earlier = len(self.findings)
             following = self._check_next(pointer, previous)
+            if following is None:
+                # The skipped region can replace earlier findings
+                n_earlier = min(n_earlier, len(self.findings) - 1)
+            self._add_times(n_earlier, met_before)
             if following is None:
                 previous = None
                 pointer = self.findings[-1].end
             else:
                 previous = pointer
                 pointer = following
+
+    def _add_times(self, n_earlier: int, met_before: int | None) -> None:
+        """
+        Add the times of the packets before and after each problem.
+
+        The first ``n_earlier`` findings are from before the latest packet
+        or region, and ``met_before`` is the latest time before it.
+        """
+        self._needs_met = min(self._needs_met, n_earlier)
+        if self._met_is_new:
+            for i in range(self._needs_met, n_earlier):
+                self.findings[i] = dataclasses.replace(
+                    self.findings[i], met_after=self._met
+                )
+            self._needs_met = n_earlier
+        for i in range(n_earlier, len(self.findings)):
+            self.findings[i] = dataclasses.replace(
+                self.findings[i], met_before=met_before
+            )
 
     def _check_next(self, pointer: int, previous: int | None) -> int | None:
         """
@@ -660,13 +689,9 @@ class _PacketChecker:
     def _set_met(self, met: int) -> None:
         """Remember the time of a valid packet."""
         self._met = met
+        self._met_is_new = True
         if self.first_met is None:
             self.first_met = met
-        if self._needs_met is not None:
-            self.findings[self._needs_met] = dataclasses.replace(
-                self.findings[self._needs_met], met_after=met
-            )
-            self._needs_met = None
 
     def _following(self, pointer: int, start: int, length: int) -> int:
         """Return the position where the next packet should be."""
@@ -776,17 +801,8 @@ class _PacketChecker:
         symptoms: tuple[str, ...] = (),
     ) -> None:
         """Record a region that cannot be decoded, which ends at ``end``."""
-        self._needs_met = len(self.findings)
         self.findings.append(
-            Finding(
-                code,
-                start,
-                end,
-                message,
-                apid=apid,
-                symptoms=_unique(symptoms),
-                met_before=self._met,
-            )
+            Finding(code, start, end, message, apid=apid, symptoms=_unique(symptoms))
         )
         self.reset()
 

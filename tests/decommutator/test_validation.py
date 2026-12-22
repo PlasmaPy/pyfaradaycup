@@ -298,6 +298,49 @@ def test_met_around_region(tmp_path: Path) -> None:
     assert (finding.met_before, finding.met_after) == (_MET, None)
 
 
+@pytest.mark.parametrize(
+    ("bad", "code"),
+    [
+        pytest.param(_packet(0x355, 20), "A201", id="A201"),
+        pytest.param(_set_header_bits(_packet(0x341, 30), 0), "H103", id="H103"),
+        pytest.param(_packet(0x341, 9), "L301", id="L301"),
+        pytest.param(_wrap(_packet(0x35E, 56) + b"\x01"), "L302", id="L302"),
+        pytest.param(_wrap(_packet(0x35E, 57)), "L304", id="L304"),
+        pytest.param(_wrap(bytes(56)), "F005", id="F005 in wrapper"),
+        pytest.param(_wrap(b"\xff" * 56), "H110", id="H110 in wrapper"),
+        pytest.param(_set_met(_packet(0x341, 30), 5), "T501", id="T501"),
+    ],
+)
+def test_met_around_packet(tmp_path: Path, bad: bytes, code: str) -> None:
+    """Test that the times around a packet with a problem are given."""
+    before, after = (_set_met(_GOOD, _MET + s) for s in (0, 1000))
+    findings = _validate(tmp_path, before + bad + after)
+    (finding,) = (finding for finding in findings if finding.code == code)
+    assert (finding.met_before, finding.met_after) == (_MET, _MET + 1000)
+
+    # There are no times before the first packet or after the last one
+    finding = _validate(tmp_path, bad + after)[0]
+    assert (finding.met_before, finding.met_after) == (None, _MET + 1000)
+    finding = _validate(tmp_path, before + bad)[-1]
+    assert (finding.met_before, finding.met_after) == (_MET, None)
+
+
+def test_met_around_packets_in_a_row(tmp_path: Path) -> None:
+    """Test that times are given for each of several packets with problems."""
+    before, after = (_set_met(_GOOD, _MET + s) for s in (0, 1000))
+    findings = _validate(tmp_path, before + _packet(0x355, 20) * 2 + after)
+    assert [(f.met_before, f.met_after) for f in findings] == [(_MET, _MET + 1000)] * 2
+
+
+def test_met_around_packet_with_time(tmp_path: Path) -> None:
+    """Test that the time of the packet with the problem is not used."""
+    packets = [_set_met(_packet(0x341, 30), _MET + s) for s in (0, 10, 20)]
+    packets[1] = _set_met(_wrap(_packet(0x35E, 57)), _MET + 10)
+    (finding,) = _validate(tmp_path, b"".join(packets))
+    assert finding.code == "L304"
+    assert (finding.met_before, finding.met_after) == (_MET, _MET + 20)
+
+
 def test_zeros_start_inside_packet(tmp_path: Path) -> None:
     """
     Test a real file with a block of zeros, like the corrupted files in
