@@ -12,6 +12,9 @@ The `pyfaradaycup.decommutator` subpackage converts binary Level 0 (L0)
 files into Level 0.5 (L0.5 or L05) CDF files:
 
 - `ccsds_reader` reads CCSDS packets.
+- `_validation` defines `validate_l0`, which finds invalid packets and
+  corrupted regions in L0 files. Each kind of problem has a code that
+  must not be reused or renumbered.
 - `_l0_to_l05` defines `l0_to_l05`, which performs the conversion from
   L0 to L0.5, and is exported from `pyfaradaycup.decommutator`. Older
   code and filenames sometimes use "L1" to mean L0.5.

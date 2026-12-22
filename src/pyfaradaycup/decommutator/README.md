@@ -6,6 +6,7 @@ For historical reasons, the output files are named `*_L1.cdf`.
 - `main.py` defines the `l0_to_l05` command line tool.
 - `_l0_to_l05.py` defines the `l0_to_l05` function, which does the conversion for one L0 file.
 - `ccsds_reader.py` reads the CCSDS packets from an L0 file.
+- `_validation.py` defines the `validate_l0` function, which finds invalid packets and corrupted regions in an L0 file.
 
 The remaining tasks are in [`TODO.md`](./TODO.md).
 
@@ -26,22 +27,72 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than th
 ## Checking the packets
 
 Packets are found by searching an L0 file for the headers of supported APIDs, so a packet with a corrupted header is passed over.
-To make such problems visible, `_check_packets` also steps through the file from one packet to the next, and logs these problems as warnings.
-There is one warning for each kind of problem, with the number of packets and the position of the first, and each packet is logged at the `DEBUG` level.
-The warnings do not change which packets are converted, so the CDF files are the same with or without them.
+To make such problems visible, `validate_l0` in `_validation.py` steps through the file from one packet to the next.
+It returns a `ValidationResult` with a `Finding` for each problem.
+`l0_to_l05` calls it, logs one warning for each kind of problem, and has the findings in its result.
+The findings do not change which packets are converted, so the CDF files are the same with or without them.
 
-- **Invalid APIDs.**
-  For instrument files, the valid APIDs (`_SWEAP_APIDS`) are those found in a sample of about 14,000 L0 files, because `sweap_tlm.blk` does not define all of the APIDs from the SWEM and SPAN.
+### Codes
+
+A code must never be reused for something else, since scripts may depend on it.
+
+| Code | Severity | Meaning                                                                            |
+| ---- | -------- | ---------------------------------------------------------------------------------- |
+| F001 | error    | The file cannot be read or decompressed.                                           |
+| F002 | warning  | The file is empty.                                                                 |
+| F003 | error    | No packets were recognized.                                                        |
+| F004 | error    | The file ends inside a packet.                                                     |
+| F005 | error    | A region is filled with zeros.                                                     |
+| F006 | error    | Another region cannot be decoded, usually because the length in a header is wrong. |
+| H101 | error    | The CCSDS version is not 0.                                                        |
+| H102 | error    | The packet type is not telemetry.                                                  |
+| H103 | error    | The secondary header flag is not set.                                              |
+| H104 | warning  | Part of a packet that was split among wrapper packets is missing.                  |
+| H110 | error    | A packet header is corrupted, with more than one invalid field.                    |
+| A201 | error    | The APID is unknown.                                                               |
+| A202 | warning  | The APID is from another kind of L0 file (instrument or spacecraft).               |
+| L301 | error    | The packet is too short for its headers.                                           |
+| L302 | warning  | The length does not match the SWEM wrapper packet.                                 |
+| L303 | error    | The length does not match the PTP header.                                          |
+| L304 | warning  | The length does not fit the packet definition.                                     |
+
+### Choosing the cause
+
+One fault often causes several problems, so only the most likely cause is reported, and the codes of the others are in `symptoms`.
+When there is no valid header where the previous packet ends:
+
+1. If there are 16 zeros (or only zeros up to the end of the file), it is F005, which includes any zeros at the end of the previous packet.
+1. If the packet extends past the end of the file and no packets come after it, it is F004.
+1. If the length of the previous packet is probably wrong, it is F006.
+   This is when its length has a problem, or when there is a packet before the position where it should end.
+1. Otherwise, it is H110.
+
+Checking resumes at the next expected header that is followed by at least two more packets or the end of the file.
+
+### What is expected
+
+- **APIDs.**
+  For instrument files, the known APIDs (`_SWEAP_APIDS`) are those found in a sample of about 14,000 L0 files, because `sweap_tlm.blk` does not define all of the APIDs from the SWEM and SPAN.
   They are not from a specification, so an APID that is valid but rare could be missing.
   For spacecraft files, they are the APIDs in any of the files in `sc_hk_def/`.
-- **Unexpected lengths.**
+- **Lengths.**
   An instrument packet should fill the SWEM wrapper packet that it is in, unless it is split among several of them.
   An SPC packet should also fit its layout in `sweap_tlm.blk`: a fixed length for housekeeping, or a whole number of measurements for science data, with any padding needed to reach a multiple of 4 bytes.
   A spacecraft packet should have the length in the definition file for its date, except that APID 0x256 has two known lengths, and in a PTP file it should match the PTP header.
-  No packet should extend past the end of the file.
-- **Invalid headers.**
-  If there is no packet header where the previous packet ends, then the length of the previous packet may be wrong.
-  Checking resumes at the next packet found by searching.
+
+### Comparison with the archive
+
+- The four instrument files from 2024 that were marked as corrupted in the archive each have one or two blocks of zeros, with good data after them.
+  Each block gives one F005, and the replacements for these files have no problems.
+- A random sample of 1,000 instrument files had no errors.
+  There were 41 files with L302, 34 with F002, and 15 with L304.
+- L302 and L304 are warnings because in these files every wrapper packet is still where it should be, so the file itself does not seem to be corrupted.
+  In the files looked at more closely, L302 was for SPAN packets from 2019, and L304 was for SPC packets with APID 0x351 that had lengths typical of 0x353, or the reverse.
+
+### Why ccsdspy is not used
+
+`ccsdspy.utils.validate` in `ccsdspy` 2.1.0 checks for unknown APIDs, truncated files, and missing sequence counts.
+However, it cannot resume after an invalid packet, and it does not give the positions of problems, read PTP headers, or look inside of SWEM wrapper packets.
 
 ## SPICE kernels
 

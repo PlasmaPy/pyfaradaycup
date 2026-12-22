@@ -489,7 +489,7 @@ def test_l0_to_l05_cli_failed_apid(
 
 def _result(**changes: object) -> DecommutationResult:
     """Return a `DecommutationResult` made up for testing, with ``changes``."""
-    fields = {
+    fields: dict[str, Any] = {
         "l0file": Path("/l0/0523462910_4_EA"),
         "l0file_sha256": "0123abcd",
         "cdf_files": {0x352: Path("/l05/0523462910_4_EA_APID352_L1.cdf")},
@@ -624,6 +624,7 @@ def test_to_metadata() -> None:
         "software_versions": {"Python": "3.14.0", "pyfaradaycup": "0.1.0"},
         "hostname": "example",
         "elapsed": 1.5,
+        "findings": [],
     }
 
 
