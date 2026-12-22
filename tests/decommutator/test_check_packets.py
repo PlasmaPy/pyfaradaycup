@@ -487,3 +487,70 @@ def test_spacecraft_packet_counted_once(
         "APID 0x081 packets with an unexpected length: 1 in hsk.ptp, "
         "first at byte 17 (56 bytes in packet header, but expected 54)"
     )
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "expected"),
+    [
+        pytest.param(lambda _: None, [], id="unmodified"),
+        # The first packet has APID 0x254, and follows a 17-byte PTP header
+        pytest.param(
+            lambda contents: _change_length(contents, 17, 4),
+            [
+                (
+                    "APID 0x254 packets with an unexpected length: 1 in "
+                    "hsk_spp_2026215_01.ptp.gz, first at byte 17 "
+                    "(782 bytes in packet header, but expected 778)"
+                )
+            ],
+            id="length in header too long",
+        ),
+        pytest.param(
+            lambda contents: _change_length(contents, 17, -4),
+            [
+                (
+                    "APID 0x254 packets with an unexpected length: 1 in "
+                    "hsk_spp_2026215_01.ptp.gz, first at byte 17 "
+                    "(774 bytes in packet header, but expected 778)"
+                )
+            ],
+            id="length in header too short",
+        ),
+        pytest.param(
+            lambda contents: _change_apid(contents, 17, 0x7FE),
+            [
+                (
+                    "Packets with invalid APID 0x7fe: 1 in hsk_spp_2026215_01.ptp.gz, "
+                    "first at byte 17 (778 bytes in packet header)"
+                )
+            ],
+            id="invalid APID",
+        ),
+        pytest.param(
+            lambda contents: contents.__delitem__(slice(-8, None)),
+            [
+                (
+                    "APID 0x257 packets with an unexpected length: 1 in "
+                    "hsk_spp_2026215_01.ptp.gz, first at byte 18921 "
+                    "(4092 bytes in packet header, but 4084 left in file)"
+                )
+            ],
+            id="file ends within packet",
+        ),
+    ],
+)
+def test_corrupted_spacecraft_file(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    corrupt: Callable[[bytearray], None],
+    expected: list[str],
+) -> None:
+    """Test the warnings for a corrupted copy of a real spacecraft file."""
+    path = tmp_path / _SC_L0_FILE.name
+    contents = bytearray(gzip.decompress(_SC_L0_FILE.read_bytes()))
+    corrupt(contents)
+    path.write_bytes(gzip.compress(contents))
+
+    l0_to_l05(path, l05dir=tmp_path, spacecraft=True, ptp=True, gzip=True)
+
+    assert _packet_warnings(caplog, path) == expected
