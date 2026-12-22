@@ -921,12 +921,13 @@ def _cdf351_353_354(  # ruff:ignore[C901, PLR0912, PLR0915, RET503]
     # Create the 'Epoch' variable in our data array
     dat_exp["Epoch"] = []
 
-    # Loop through each NYS
     # The number of packets timed with the default IT and ST because the
     # reported IT+ST was not a power of 2, and the reported (IT, ST) pairs
     n_default_itst = 0
     reported_itst = set()
     nskipped = 0
+
+    # Loop through each NYS
     for i in range(len(scet)):
         this_scet = scet[i]
 
