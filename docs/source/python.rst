@@ -70,7 +70,8 @@ that cannot be decoded, it also has the mission elapsed times of the
 packets before and after the region.
 :attr:`~pyfaradaycup.decommutator.ValidationResult.has_errors` is `True`
 if data were lost or cannot be decoded, rather than only being
-unexpected.
+unexpected. The :ref:`validate_l0 <cli>` command line tool prints the same
+results.
 
 :func:`~pyfaradaycup.decommutator.l0_to_l05` does the same checks, logs a
 warning for each kind of problem, and has the problems in

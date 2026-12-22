@@ -15,3 +15,6 @@ Command line tools
 
 .. click:: pyfaradaycup.l2_to_l3.main:l2_to_l3
    :prog: l2_to_l3
+
+.. click:: pyfaradaycup.decommutator.validate_main:validate_l0
+   :prog: validate_l0

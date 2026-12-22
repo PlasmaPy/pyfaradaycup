@@ -35,6 +35,7 @@ scripts.l05_to_l1 = "pyfaradaycup.l05_to_l1.main:l05_to_l1"
 scripts.l0_to_l05 = "pyfaradaycup.decommutator.main:l0_to_l05"
 scripts.l1_to_l2 = "pyfaradaycup.l1_to_l2.main:l1_to_l2"
 scripts.l2_to_l3 = "pyfaradaycup.l2_to_l3.main:l2_to_l3"
+scripts.validate_l0 = "pyfaradaycup.decommutator.validate_main:validate_l0"
 
 [dependency-groups]
 dev = [
@@ -47,6 +48,7 @@ dev = [
   { include-group = "zizmor" },
 ]
 test = [
+  "ccsdspy>=2.1",
   "cdflib>=1.3",
   "pytest>=9.2",
   "pytest-check>=3.1",

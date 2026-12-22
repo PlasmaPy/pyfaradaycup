@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import collections
 import gzip
 import json
 import logging
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from ccsdspy import utils
 
 from pyfaradaycup.decommutator import Finding, Severity, l0_to_l05, validate_l0
 from pyfaradaycup.decommutator._validation import _CODES
@@ -74,6 +76,24 @@ def test_real_file(name: str) -> None:
     assert result.findings == ()
     assert not result.has_errors
     assert result.size == (_SSR_DIR / name).stat().st_size
+
+
+@pytest.mark.parametrize("name", ["0523462904_2_EA", "0523462910_4_EA"])
+def test_packets_match_ccsdspy(name: str) -> None:
+    """
+    Test that the packets are the same as those found by ccsdspy.
+
+    ccsdspy does not look inside of wrapper packets, so only the number
+    of packets with APIDs that are never in wrapper packets is compared,
+    and those of the wrapper packets themselves.
+    """
+    path = _SSR_DIR / name
+    expected = collections.Counter(
+        utils.get_packet_apid(packet[:6]) for packet in utils.iter_packet_bytes(path)
+    )
+    counts = validate_l0(path).packet_counts
+    assert expected
+    assert {apid: counts.get(apid) for apid in expected} == expected
 
 
 def test_real_spacecraft_file() -> None:
