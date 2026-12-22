@@ -55,9 +55,13 @@ jobs:
     - name: Install uv
       uses: astral-sh/setup-uv@v10.4.2
       with:
-        python-version: '3.14'
+        python-version: '3.15'
         enable-cache: true  # zizmor: ignore[cache-poisoning]
-        cache-suffix: zizmor-3.14-${{ runner.os }}
+        cache-suffix: zizmor-3.15-${{ runner.os }}
+
+    - name: Install HDF5 to build h5py from source
+      # h5py does not yet provide wheels for Python 3.15
+      run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
 
     - name: Run Nox session zizmor
       # Some zizmor audits query the GitHub API. With `permissions: {}`,
