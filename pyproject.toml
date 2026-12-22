@@ -78,6 +78,23 @@ zizmor = [
   "zizmor>=1.33",
 ]
 
+[tool.uv]
+# Files in the repository to leave out of the sdist, and therefore the wheel
+build-backend.source-exclude = [
+  # Data files that are not read by the code
+  "/src/pyfaradaycup/data/SC_HK.blk",
+  "/src/pyfaradaycup/data/SC_HK.qlf",
+  "/src/pyfaradaycup/data/cdf_skeletons/psp_l2_spcephem_v00.*",
+  "/src/pyfaradaycup/data/cdf_skeletons/psp_l2_spcmago_v00.*",
+  "/src/pyfaradaycup/data/cdf_skeletons/psp_swp_spc_l2_254_skeleton.*",
+  "/src/pyfaradaycup/data/cdf_skeletons/psp_swp_spc_l2_256_skeleton.*",
+  "/src/pyfaradaycup/data/cdf_skeletons/psp_swp_spc_l2_257_skeleton.*",
+  "/src/pyfaradaycup/data/moc_data_products/operations_sclk_kernel/spp_sclk_1966.tsc",
+  "/src/pyfaradaycup/data/sc_hk_def/*.qlf",
+  "/src/pyfaradaycup/data/sc_hk_def/SPP.SC.HK.05.02.00_G01.blk",
+  "/src/pyfaradaycup/data/sc_hk_def/SPP.SC.HK.05.03.00_G01.blk",
+]
+
 [tool.ruff]
 target-version = "py313"
 namespace-packages = [ ".github/workflows", "docs" ]
