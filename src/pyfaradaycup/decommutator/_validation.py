@@ -6,6 +6,7 @@ __all__ = ["Finding", "Severity", "ValidationResult", "validate_l0"]
 
 import collections
 import dataclasses
+import datetime
 import enum
 import itertools
 import logging
@@ -34,6 +35,11 @@ _WRAPPER_APIDS = range(0x348, 0x351)
 
 # The APIDs of the SPC packets that are read from instrument files
 _SPC_APIDS = (0x351, 0x352, 0x353, 0x354, 0x35E, 0x35F)
+
+# The APIDs of the SPC packets with the integration and settling times,
+# and the byte where these two fields start in all of them
+_SPC_SCIENCE_APIDS = (0x351, 0x352, 0x353, 0x354)
+_SPC_TIMING_START = 12
 
 # The APIDs of the spacecraft packets that are read from spacecraft files
 _SPACECRAFT_APIDS = (0x081, 0x262, 0x07B, 0x254, 0x257, 0x256)
@@ -81,6 +87,27 @@ _ZEROS = bytes(16)
 _PACKETS_TO_CONFIRM = 2
 
 
+# The number of values that the sequence count can have before it
+# starts again from zero
+_SEQUENCE_COUNTS = 2**14
+
+# Mission elapsed time (MET) is in seconds since the start of 2010, to
+# within the leap seconds and clock drift that do not matter here
+_MET_EPOCH = datetime.datetime(2010, 1, 1, tzinfo=datetime.UTC)
+_LAUNCH_DATE = datetime.datetime(2018, 8, 12, tzinfo=datetime.UTC)
+_FIRST_MET = int((_LAUNCH_DATE - _MET_EPOCH).total_seconds())
+
+# The MET of packets that were made before the clock was set
+_UNSET_METS = (0, 0xFFFFFFFF)
+
+# The names of L0 files from the solid state recorder start with a MET
+_FILENAME_MET_PATTERN = re.compile(r"([0-9]{10})_[0-9]+_[A-Z]{2}")
+
+# The first time in a file is usually within this many seconds of the
+# time in its name
+_FILENAME_MET_TOLERANCE = 10
+
+
 class Severity(enum.StrEnum):
     """How serious a problem with an L0 file is."""
 
@@ -103,6 +130,7 @@ _CODES: dict[str, tuple[Severity, str]] = {
     "F004": (Severity.ERROR, "File ends inside a packet"),
     "F005": (Severity.ERROR, "Region filled with zeros"),
     "F006": (Severity.ERROR, "Region that cannot be decoded"),
+    "F007": (Severity.INFO, "First time differs from filename"),
     "H101": (Severity.ERROR, "Invalid CCSDS version"),
     "H102": (Severity.ERROR, "Invalid packet type"),
     "H103": (Severity.ERROR, "Invalid secondary header flag"),
@@ -114,6 +142,13 @@ _CODES: dict[str, tuple[Severity, str]] = {
     "L302": (Severity.WARNING, "Length does not match SWEM wrapper"),
     "L303": (Severity.ERROR, "Length does not match PTP header"),
     "L304": (Severity.WARNING, "Length does not fit packet definition"),
+    "S401": (Severity.INFO, "Gap in sequence counts"),
+    "S402": (Severity.WARNING, "Repeated sequence count"),
+    "S403": (Severity.INFO, "Sequence count out of order"),
+    "T501": (Severity.WARNING, "Impossible time"),
+    "T502": (Severity.INFO, "Time earlier than previous packet"),
+    "T503": (Severity.WARNING, "Wrapper packet earlier than packet inside it"),
+    "C601": (Severity.WARNING, "IT+ST is not a power of 2"),
 }
 
 
@@ -150,14 +185,15 @@ class Finding:
 
     met_before: int | None = None
     """
-    For a region that cannot be decoded, the mission elapsed time in
-    seconds of the last packet before it.
+    The mission elapsed time in seconds of the last packet before the
+    problem, or `None` if there is none. For SWEAP instrument files, this
+    is the time of the wrapper packet.
     """
 
     met_after: int | None = None
     """
-    For a region that cannot be decoded, the mission elapsed time in
-    seconds of the first packet after it.
+    The mission elapsed time in seconds of the first packet after the
+    problem, or `None` if there is none.
     """
 
     @property
@@ -309,7 +345,7 @@ def validate_l0(
     else:
         checker = _InstrumentChecker(contents)
     checker.check()
-    findings = checker.findings
+    findings = checker.findings + _check_filename(path, checker.first_met)
     packet_counts = {a: n for a, n in checker.packet_counts.items() if n}
     # A damaged packet has a count of 0, but was still recognized
     if not checker.packet_counts and all(f.code != "A202" for f in findings):
@@ -329,6 +365,18 @@ def validate_l0(
         packet_counts,
         tuple(sorted(findings, key=lambda finding: finding.start)),
     )
+
+
+def _check_filename(path: pathlib.Path, first_met: int | None) -> list[Finding]:
+    """Compare the time in the name of an L0 file with its first packet."""
+    match = _FILENAME_MET_PATTERN.fullmatch(path.name)
+    if match is None or first_met is None:
+        return []
+    difference = first_met - int(match[1])
+    if abs(difference) <= _FILENAME_MET_TOLERANCE:
+        return []
+    message = f"the MET of the first packet is {first_met}, or {difference:+d} s"
+    return [Finding("F007", 0, 0, message)]
 
 
 def _unique(codes: Iterable[str]) -> tuple[str, ...]:
@@ -356,10 +404,13 @@ def _log_findings(result: ValidationResult) -> None:
     Log one message for each kind of problem in an L0 file.
 
     Errors are logged as warnings, since they do not stop an L0 file from
-    being converted. Each problem is also logged at the ``DEBUG`` level.
+    being converted. Each problem is also logged at the ``DEBUG`` level,
+    except for those that are common in good files.
     """
     path = result.l0file.resolve()
     for finding in result.findings:
+        if finding.severity == Severity.INFO:
+            continue
         logger.debug(
             "%s at bytes %d-%d: %s (%s)",
             finding.code,
@@ -442,9 +493,18 @@ class _PacketChecker:
         # The APIDs that were counted for the latest packet, which are more
         # than one for a packet inside of a wrapper packet
         self._counted: list[int] = []
+        # The latest time, and whether it is from the packet being checked
         self._met: int | None = None
-        # The index of a finding that needs the MET of the next packet
-        self._needs_met: int | None = None
+        self._met_is_new = False
+        self.first_met: int | None = None
+        now = datetime.datetime.now(datetime.UTC)
+        # Allow for the clock of this computer being a day behind
+        self._last_met = int((now - _MET_EPOCH).total_seconds()) + 86400
+        # The sequence count and MET of the latest packet with each APID,
+        # with whether the packet was in a wrapper packet
+        self._latest: dict[tuple[int, bool], tuple[int, int | None]] = {}
+        # The index of the first finding that needs the MET of a later packet
+        self._needs_met = 0
 
     def check_packet(self, start: int, length: int) -> None:
         """Check a packet with an expected APID."""
@@ -452,6 +512,7 @@ class _PacketChecker:
 
     def reset(self) -> None:
         """Forget about earlier packets, after a region was skipped."""
+        self._latest.clear()
 
     def check(self) -> None:
         """Check every packet in the file."""
@@ -459,13 +520,39 @@ class _PacketChecker:
         # The position of the previous packet, if this one is next to it
         previous: int | None = None
         while pointer < len(self.contents):
+            met_before = self._met
+            self._met_is_new = False
+            n_earlier = len(self.findings)
             following = self._check_next(pointer, previous)
+            if following is None:
+                # The skipped region can replace earlier findings
+                n_earlier = min(n_earlier, len(self.findings) - 1)
+            self._add_times(n_earlier, met_before)
             if following is None:
                 previous = None
                 pointer = self.findings[-1].end
             else:
                 previous = pointer
                 pointer = following
+
+    def _add_times(self, n_earlier: int, met_before: int | None) -> None:
+        """
+        Add the times of the packets before and after each problem.
+
+        The first ``n_earlier`` findings are from before the latest packet
+        or region, and ``met_before`` is the latest time before it.
+        """
+        self._needs_met = min(self._needs_met, n_earlier)
+        if self._met_is_new:
+            for i in range(self._needs_met, n_earlier):
+                self.findings[i] = dataclasses.replace(
+                    self.findings[i], met_after=self._met
+                )
+            self._needs_met = n_earlier
+        for i in range(n_earlier, len(self.findings)):
+            self.findings[i] = dataclasses.replace(
+                self.findings[i], met_before=met_before
+            )
 
     def _check_next(self, pointer: int, previous: int | None) -> int | None:
         """
@@ -524,7 +611,9 @@ class _PacketChecker:
         if length < _HEADER_LENGTH:
             self.add("L301", start, length, apid, f"{length} bytes in packet header")
             return
-        self._set_met(int.from_bytes(self.contents[start + 6 : start + 10]))
+        met = self._check_order(start, length, apid)
+        if met is not None:
+            self._set_met(met)
         if apid in self.other_apids:
             self.add("A202", start, length, apid, f"{length} bytes in packet header")
             return
@@ -547,6 +636,53 @@ class _PacketChecker:
                 return
         self.check_packet(start, length)
 
+    def _check_order(
+        self, start: int, length: int, apid: int, *, in_wrapper: bool = False
+    ) -> int | None:
+        """
+        Check the sequence count and time of a packet.
+
+        They are compared with the previous packet with the same APID.
+        Returns the MET, or `None` if it is impossible or was not set.
+        """
+        word, met = struct.unpack_from(">HxxI", self.contents, start + 2)
+        count = word % _SEQUENCE_COUNTS
+        problems = {}
+        possible_met = met if _FIRST_MET <= met <= self._last_met else None
+        if possible_met is None and met not in _UNSET_METS:
+            problems["T501"] = f"MET {met}"
+
+        key = (apid, in_wrapper)
+        latest = self._latest.get(key)
+        self._latest[key] = (count, possible_met)
+        if latest is not None:
+            latest_count, latest_met = latest
+            step = (count - latest_count) % _SEQUENCE_COUNTS
+            # The count of the first packets after a restart can stay at 0
+            if step == 0 and count != 0:
+                same = "the same" if possible_met == latest_met else "a different"
+                problems["S402"] = f"count {count}, with {same} time"
+            elif step >= _SEQUENCE_COUNTS // 2:
+                problems["S403"] = f"count {count} after {latest_count}"
+            if possible_met is not None and latest_met is not None and met < latest_met:
+                problems["T502"] = f"{latest_met - met} s earlier"
+            if 1 < step < _SEQUENCE_COUNTS // 2:
+                problems["S401"] = f"{step - 1} missing before count {count}"
+
+        if problems:
+            code, *symptoms = problems
+            self.findings.append(
+                Finding(
+                    code,
+                    start,
+                    start + length,
+                    problems[code],
+                    apid=apid,
+                    symptoms=tuple(symptoms),
+                )
+            )
+        return possible_met
+
     def add(self, code: str, start: int, length: int, apid: int, message: str) -> None:
         """Record a problem with one packet."""
         self.findings.append(Finding(code, start, start + length, message, apid=apid))
@@ -559,11 +695,9 @@ class _PacketChecker:
     def _set_met(self, met: int) -> None:
         """Remember the time of a valid packet."""
         self._met = met
-        if self._needs_met is not None:
-            self.findings[self._needs_met] = dataclasses.replace(
-                self.findings[self._needs_met], met_after=met
-            )
-            self._needs_met = None
+        self._met_is_new = True
+        if self.first_met is None:
+            self.first_met = met
 
     def _following(self, pointer: int, start: int, length: int) -> int:
         """Return the position where the next packet should be."""
@@ -673,17 +807,8 @@ class _PacketChecker:
         symptoms: tuple[str, ...] = (),
     ) -> None:
         """Record a region that cannot be decoded, which ends at ``end``."""
-        self._needs_met = len(self.findings)
         self.findings.append(
-            Finding(
-                code,
-                start,
-                end,
-                message,
-                apid=apid,
-                symptoms=_unique(symptoms),
-                met_before=self._met,
-            )
+            Finding(code, start, end, message, apid=apid, symptoms=_unique(symptoms))
         )
         self.reset()
 
@@ -757,6 +882,7 @@ class _InstrumentChecker(_PacketChecker):
 
     def reset(self) -> None:
         """Forget about earlier packets, after a region was skipped."""
+        super().reset()
         self._in_group.clear()
 
     def check_packet(self, start: int, length: int) -> None:
@@ -825,10 +951,27 @@ class _InstrumentChecker(_PacketChecker):
         # The first part of a split packet has the length of the whole packet
         if not is_split and inner_length != available:
             problems.append("L302")
+        if (not problems or problems == ["L302"]) and available >= _HEADER_LENGTH:
+            met = self._check_order(inner_start, available, apid, in_wrapper=True)
+            wrapper_start = inner_start - _WRAPPER_HEADER_LENGTH
+            wrapper_met = int.from_bytes(
+                self.contents[wrapper_start + 6 : wrapper_start + 10]
+            )
+            # A wrapper packet can be made long after the packet inside it,
+            # but not before
+            if met is not None and _FIRST_MET <= wrapper_met < met:
+                self.add(
+                    "T503",
+                    inner_start,
+                    available,
+                    apid,
+                    f"MET {met}, but {wrapper_met} in wrapper packet",
+                )
         if not problems:
             self._count(apid)
             layout = self._layouts.get(apid)
             if layout is None or _is_layout_length(layout, inner_length):
+                self._check_timing(inner_start, available, apid)
                 return
             self.add(
                 "L304",
@@ -865,6 +1008,23 @@ class _InstrumentChecker(_PacketChecker):
                 symptoms=tuple(problems),
             )
         )
+
+    def _check_timing(self, start: int, length: int, apid: int) -> None:
+        """
+        Check the integration and settling times, if it is an SPC science packet.
+
+        If their sum is not a power of 2, the FPGA should have ignored
+        them and used its defaults, so the packet has the wrong values.
+        """
+        # The first part of a split packet can end before these fields
+        if apid not in _SPC_SCIENCE_APIDS or length < _SPC_TIMING_START + 2:
+            return
+        # The settling time is the first 6 bits, and the integration time
+        # is the next 10
+        (word,) = struct.unpack_from(">H", self.contents, start + _SPC_TIMING_START)
+        settling, integration = word >> 10, word & 0x3FF
+        if (integration + settling).bit_count() != 1:
+            self.add("C601", start, length, apid, f"IT={integration}, ST={settling}")
 
     def _check_group(
         self, start: int, length: int, apid: int, group_flags: int

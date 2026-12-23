@@ -30,8 +30,11 @@ A Dagster asset should call `pyfaradaycup.decommutator.l0_to_l05` rather than th
 Packets are found by searching an L0 file for the headers of supported APIDs, so a packet with a corrupted header is passed over.
 To make such problems visible, `validate_l0` in `_validation.py` steps through the file from one packet to the next.
 It returns a `ValidationResult` with a `Finding` for each problem.
-The `validate_l0` command line tool prints the findings as text or JSON, with the times around each region that cannot be decoded, so that the data can be requested again.
-`l0_to_l05` also calls it, logs one warning for each kind of problem, and has the findings in its result.
+The `validate_l0` command line tool prints the findings as text or JSON, with the times of the packets before and after each problem, so that the data can be requested again.
+For problems with single packets, the text output has one time range for each kind of problem and APID unless `-v` is given.
+The times are from the outer packets, so for SWEAP instrument files they are when the wrapper packets were made, which can be long after the instrument packets inside of them.
+There are no times for F001, F002, F003, and F007.
+`l0_to_l05` also calls it, logs one warning for each kind of error or warning, and has the findings in its result.
 The findings do not change which packets are converted, so the CDF files are the same with or without them.
 
 ### Codes
@@ -46,6 +49,7 @@ A code must never be reused for something else, since scripts may depend on it.
 | F004 | error    | The file ends inside a packet.                                                     |
 | F005 | error    | A region is filled with zeros.                                                     |
 | F006 | error    | Another region cannot be decoded, usually because the length in a header is wrong. |
+| F007 | info     | The time in the filename is more than 10 s from that of the first packet.          |
 | H101 | error    | The CCSDS version is not 0.                                                        |
 | H102 | error    | The packet type is not telemetry.                                                  |
 | H103 | error    | The secondary header flag is not set.                                              |
@@ -57,6 +61,13 @@ A code must never be reused for something else, since scripts may depend on it.
 | L302 | warning  | The length does not match the SWEM wrapper packet.                                 |
 | L303 | error    | The length does not match the PTP header.                                          |
 | L304 | warning  | The length does not fit the packet definition.                                     |
+| S401 | info     | There is a gap in the sequence counts for an APID.                                 |
+| S402 | warning  | The sequence count is the same as for the previous packet with this APID.          |
+| S403 | info     | The sequence count is lower than for the previous packet with this APID.           |
+| T501 | warning  | The time is before launch or in the future.                                        |
+| T502 | info     | The time is earlier than for the previous packet with this APID.                   |
+| T503 | warning  | The wrapper packet is earlier than the packet inside of it.                        |
+| C601 | warning  | The IT+ST of an SPC science packet is not a power of 2.                            |
 
 ### Choosing the cause
 
@@ -77,19 +88,33 @@ Checking resumes at the next expected header that is followed by at least two mo
   For instrument files, the known APIDs (`_SWEAP_APIDS`) are those found in a sample of about 14,000 L0 files, because `sweap_tlm.blk` does not define all of the APIDs from the SWEM and SPAN.
   They are not from a specification, so an APID that is valid but rare could be missing.
   For spacecraft files, they are the APIDs in any of the files in `sc_hk_def/`.
+
 - **Lengths.**
   An instrument packet should fill the SWEM wrapper packet that it is in, unless it is split among several of them.
   An SPC packet should also fit its layout in `sweap_tlm.blk`: a fixed length for housekeeping, or a whole number of measurements for science data, with any padding needed to reach a multiple of 4 bytes.
   A spacecraft packet should have the length in the definition file for its date, except that APID 0x256 has two known lengths, and in a PTP file it should match the PTP header.
+
+- **Sequence counts and times.**
+  Each packet is compared with the previous one with the same APID, starting again after a region that cannot be decoded.
+  In the archive, gaps in the sequence counts are common, so they do not mean that a file is corrupted.
+  A time of 0 or 0xFFFFFFFF is ignored, since it seems to be from before the clock was set.
+  Repeated counts of 0 are ignored too, since they seem to be from after a restart.
+  A wrapper packet is often made 10 to 30 s after the packet inside of it, or months after it for stored data, but not before it.
+
+- **Integration and settling times.**
+  The sum of the integration time (IT) and settling time (ST) of an SPC science packet should be a power of 2.
+  Otherwise, the FPGA should have ignored the commanded values and used its defaults (IT=6, ST=2), so the values in the packet are not the ones that were used.
+  This is only checked for packets with a valid header and length.
 
 ### Comparison with the archive
 
 - The four instrument files from 2024 that were marked as corrupted in the archive each have one or two blocks of zeros, with good data after them.
   Each block gives one F005, and the replacements for these files have no problems.
 - A random sample of 1,000 instrument files had no errors.
-  There were 41 files with L302, 34 with F002, and 15 with L304.
+  There were 41 files with L302, 34 with F002, 16 with S402, and 15 with L304.
 - L302 and L304 are warnings because in these files every wrapper packet is still where it should be, so the file itself does not seem to be corrupted.
   In the files looked at more closely, L302 was for SPAN packets from 2019, and L304 was for SPC packets with APID 0x351 that had lengths typical of 0x353, or the reverse.
+- A random sample of 1,744 instrument files, with about 5.9 million SPC science packets, had no C601.
 
 ### Why ccsdspy is not used
 
