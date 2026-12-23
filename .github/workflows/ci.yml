@@ -47,8 +47,13 @@ jobs:
       matrix:
         include:
 
-        - name: Tests, Python 3.14, Ubuntu
+        - name: Tests, Python 3.15, Ubuntu
           # Doctests are run only for most recent Python (see noxfile.py)
+          os: ubuntu-latest
+          python: '3.15'
+          nox_session: tests-3.15
+
+        - name: Tests, Python 3.14, Ubuntu
           os: ubuntu-latest
           python: '3.14'
           nox_session: tests-3.14
@@ -58,9 +63,9 @@ jobs:
           python: '3.13'
           nox_session: tests_lowest_direct
 
-        - name: Tests with code coverage and Dagster, Python 3.14, Ubuntu
+        - name: Tests with code coverage and Dagster, Python 3.15, Ubuntu
           os: ubuntu-latest
-          python: '3.14'
+          python: '3.15'
           nox_session: dagster_with_coverage
 
         - name: Packaging, Python 3.14, Windows
@@ -86,6 +91,11 @@ jobs:
         python-version: ${{ matrix.python }}
         enable-cache: true  # zizmor: ignore[cache-poisoning]
         cache-suffix: ${{ matrix.nox_session }}-${{ matrix.python }}-${{ runner.os }}
+
+    - name: Install HDF5 to build h5py from source
+      # h5py does not yet provide wheels for Python 3.15
+      if: ${{ runner.os == 'Linux' && matrix.python == '3.15' }}
+      run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
 
     - name: Run Nox session ${{ matrix.nox_session }}
       shell: bash
