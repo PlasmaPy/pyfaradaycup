@@ -174,6 +174,28 @@ def test_several_invalid_integration_times(caplog: pytest.LogCaptureFixture) -> 
     assert "(IT/ST: 4/2, 5/2)" in message
 
 
+def test_integration_and_settling_times_of_zero(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    Test that IT + ST of 0 is replaced with the power-on defaults, like
+    other values that are not a power of 2.
+    """
+    dat = _science_packets(0x353, [0, 0, 6], [0, 0, 2], [[0, 1], [0, 1], [0, 1]])
+    with caplog.at_level(logging.WARNING, logger="pyfaradaycup"):
+        result = _cdf351_353_354(None, dat, nocdf=True)  # ty: ignore[invalid-argument-type]
+    assert result is not None
+    np.testing.assert_allclose(
+        _steps(result["Epoch"], MET[0], 8),
+        [i * TICKS_PER_SECOND / 8 + j for i in range(3) for j in range(2)],
+        rtol=0,
+        atol=ATOL_STEPS,
+    )
+    assert list(result["SW_SPC_INTTIME"]) == [0, 0, 0, 0, 6, 6]
+    (message,) = caplog.messages
+    assert "(IT/ST: 0/0)" in message
+
+
 def test_valid_integration_times(caplog: pytest.LogCaptureFixture) -> None:
     """Test that there is no warning if every IT + ST is a power of 2."""
     dat = _science_packets(0x353, [6, 6, 12], [2, 2, 4], [[0, 1], [0, 1], [0, 1]])
@@ -182,8 +204,11 @@ def test_valid_integration_times(caplog: pytest.LogCaptureFixture) -> None:
     assert caplog.messages == []
 
 
+@pytest.mark.parametrize(("bad_inttime", "bad_servtime"), [(5, 1), (0, 0)])
 @pytest.mark.parametrize("bad", [0, 1])
-def test_integration_time_differs_from_neighbors(bad: int) -> None:
+def test_integration_time_differs_from_neighbors(
+    bad: int, bad_inttime: int, bad_servtime: int
+) -> None:
     """
     Test that a packet whose IT + ST is not a power of 2, and whose IT and
     ST both differ from those of the packets before and after it, is
@@ -194,8 +219,8 @@ def test_integration_time_differs_from_neighbors(bad: int) -> None:
     """
     inttime = [6, 6, 6]
     servtime = [2, 2, 2]
-    inttime[bad] = 5
-    servtime[bad] = 1
+    inttime[bad] = bad_inttime
+    servtime[bad] = bad_servtime
     dat = _science_packets(0x353, inttime, servtime, [[0, 1], [0, 1], [0, 1]])
     result = _cdf351_353_354(None, dat, nocdf=True)  # ty: ignore[invalid-argument-type]
     assert result is not None
