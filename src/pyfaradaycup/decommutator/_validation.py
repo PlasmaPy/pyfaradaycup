@@ -8,6 +8,7 @@ import collections
 import dataclasses
 import datetime
 import enum
+import functools
 import itertools
 import logging
 import pathlib
@@ -1109,6 +1110,7 @@ class _SpacecraftChecker(_PacketChecker):
             )
 
 
+@functools.cache
 def _spacecraft_apids() -> frozenset[int]:
     """
     Return the APIDs in any of the spacecraft housekeeping definition files.

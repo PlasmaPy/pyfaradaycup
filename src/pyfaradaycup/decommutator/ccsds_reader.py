@@ -163,9 +163,10 @@ def _read_file(
     data = {}
 
     # store the format for each apid in a dictionary
+    blk_lines = _read_blk_lines(data_dir / "sweap_tlm.blk")
     apidformat = {}
     for apid in ok_apids:
-        layout = _get_layout(apid)
+        layout = _get_layout(apid, lines=blk_lines)
         apidformat[apid] = layout
         if layout:
             data[apid] = {}
@@ -375,11 +376,17 @@ def _read_file_sc(  # ruff:ignore[C901, PLR0912]
     # create a dictionary that we can store data in
     data = {}
     # store the format for each apid in a dictionary
+    sc_hk_path = data_dir / "sc_hk_def" / sc_hk_filename
+    sc_hk_lines = _read_blk_lines(
+        sc_hk_path,
+        error_prefix="Unable to read the spacecraft housekeeping definition file",
+    )
     apidformat = {}
     for apid in ok_apids:
         apidformat[apid], lengths[apid] = _get_layout_sc(
             apid,
-            filename=data_dir / "sc_hk_def" / sc_hk_filename,
+            filename=sc_hk_path,
+            lines=sc_hk_lines,
         )  # ty: ignore[not-iterable]
         if apidformat[apid]:
             data[apid] = {}
@@ -778,7 +785,20 @@ class APID:
         self.startbit: list[int] = []
 
 
-def _get_layout(apid: int) -> APID | None:
+def _read_blk_lines(
+    path: str | os.PathLike[str],
+    *,
+    error_prefix: str = "Unable to read",
+) -> list[str]:
+    try:
+        with pathlib.Path(path).open() as file:
+            return file.readlines()
+    except OSError as exc:
+        msg = f"{error_prefix} {path}"
+        raise RuntimeError(msg) from exc
+
+
+def _get_layout(apid: int, *, lines: list[str] | None = None) -> APID | None:
     """
     Read the bit layout for one SWEAP APID from ``sweap_tlm.blk``.
 
@@ -805,12 +825,8 @@ def _get_layout(apid: int) -> APID | None:
     ``src/pyfaradaycup/data/``.
     """
     blk_path = data_dir / "sweap_tlm.blk"
-    try:
-        with blk_path.open() as file:
-            lines = file.readlines()
-    except OSError as exc:
-        msg = f"Unable to read {blk_path}"
-        raise RuntimeError(msg) from exc
+    if lines is None:
+        lines = _read_blk_lines(blk_path)
     for i, line in enumerate(lines):
         if line[0:8] == f"APID_{hex(apid)[2:].zfill(3)}".upper():  # ruff:ignore[FURB116]
             logger.debug("Found layout for APID %s in %s", hex(apid), blk_path)
@@ -863,6 +879,7 @@ def _get_layout_sc(  # ruff:ignore[C901]
     apid: int,
     *,
     filename: str | os.PathLike[str] | None = None,
+    lines: list[str] | None = None,
 ) -> tuple[APID, int] | None:
     """
     Read the bit layout for one spacecraft housekeeping APID.
@@ -902,12 +919,11 @@ def _get_layout_sc(  # ruff:ignore[C901]
     """
     if filename is None:
         raise ValueError("Please supply filename")  # ruff:ignore[EM101, TRY003]
-    try:
-        with pathlib.Path(filename).open() as file:
-            lines = file.readlines()
-    except OSError as exc:
-        msg = f"Unable to read the spacecraft housekeeping definition file {filename}"
-        raise RuntimeError(msg) from exc
+    if lines is None:
+        lines = _read_blk_lines(
+            filename,
+            error_prefix="Unable to read the spacecraft housekeeping definition file",
+        )
     logger.debug("Using spacecraft housekeeping definition file %s", filename)
 
     for i, line in enumerate(lines):

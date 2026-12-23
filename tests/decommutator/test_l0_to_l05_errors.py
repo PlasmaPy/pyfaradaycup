@@ -229,7 +229,33 @@ def test_software_versions_package_not_found(monkeypatch: pytest.MonkeyPatch) ->
             raise importlib.metadata.PackageNotFoundError(package)
         return version(package)
 
+    _l0_to_l05._software_versions.cache_clear()
     monkeypatch.setattr(importlib.metadata, "version", package_version)
-    versions = _l0_to_l05._software_versions()
-    assert versions["spiceypy"] == "unknown"
-    assert versions["numpy"] == version("numpy")
+    try:
+        versions = _l0_to_l05._software_versions()
+        assert versions["spiceypy"] == "unknown"
+        assert versions["numpy"] == version("numpy")
+    finally:
+        _l0_to_l05._software_versions.cache_clear()
+
+
+def test_software_versions_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that ``_software_versions`` is cached."""
+    calls = 0
+    version = importlib.metadata.version
+
+    def counting_version(package: str) -> str:
+        nonlocal calls
+        calls += 1
+        return version(package)
+
+    _l0_to_l05._software_versions.cache_clear()
+    monkeypatch.setattr(importlib.metadata, "version", counting_version)
+    try:
+        first = _l0_to_l05._software_versions()
+        first_calls = calls
+        second = _l0_to_l05._software_versions()
+        assert second is first
+        assert calls == first_calls
+    finally:
+        _l0_to_l05._software_versions.cache_clear()
