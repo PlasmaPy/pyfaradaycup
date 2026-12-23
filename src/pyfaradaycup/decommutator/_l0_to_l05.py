@@ -486,7 +486,7 @@ def l0_to_l05(  # ruff:ignore[C901, PLR0912, PLR0913, PLR0915]
         raise RuntimeError(msg) from exc
 
     # Record where the results came from
-    software_versions = _software_versions()
+    software_versions = dict(_software_versions())
     hostname = socket.gethostname()
     l0file_sha256 = _sha256(l0file)
     logger.debug(
@@ -730,6 +730,7 @@ def _cdf_procedures() -> dict[int, Callable[..., object]]:
     }
 
 
+@functools.cache
 def _software_versions() -> dict[str, str]:
     """Return the versions of Python and the packages used for decommutation."""
     versions = {"Python": platform.python_version()}
@@ -1306,26 +1307,25 @@ def _secsubsec2scet(
     Notes
     -----
     The subseconds are rescaled to the 1/50000 second ticks used by
-    the PSP clock kernel, and each time is converted with
-    ``spiceypy.scs2e`` using NAIF ID -96 (PSP). The PSP clock (SCLK)
-    and leap second kernels must already be loaded.
+    the PSP clock kernel, and times are converted with
+    ``spiceypy.cyice.scs2e_v`` (or ``spiceypy.scs2e``) using NAIF ID -96
+    (PSP). The PSP clock (SCLK) and leap second kernels must be loaded.
     """
-    sec_str = [f"{i:1.0f}" for i in sec]
-    subsec_str_base50000 = [
-        f"{int(i * 50000 / 65536):05.0f}" for i in subsec
-    ]  # SWEAP has subseconds in 1/65536's of a second
-    if spacecraft:
-        subsec_str_base50000 = [
-            f"{int(i * 50000 / 256):05.0f}" for i in subsec
-        ]  # S/C has subseconds in 1/256's of a second
+    if len(sec) == 0 and len(subsec) == 0:
+        return []
 
-    ephem_sec_j2000 = [
-        spiceypy.scs2e(-96, sec_str[i] + ":" + subsec_str_base50000[i])
-        for i in range(len(sec_str))
+    scale = 50000 / 256 if spacecraft else 50000 / 65536
+    sclk_strs = [
+        f"{s:1.0f}:{int(sub * scale):05.0f}" for s, sub in zip(sec, subsec, strict=True)
     ]
-    ephem_nanosec_j2000 = [np.round(1e9 * i) for i in ephem_sec_j2000]
 
-    return ephem_nanosec_j2000  # ruff:ignore[RET504]
+    scs2e_v = getattr(getattr(spiceypy, "cyice", None), "scs2e_v", None)
+    if scs2e_v is not None:
+        ephem_sec_j2000 = scs2e_v(-96, np.array(sclk_strs))
+        return np.round(1e9 * ephem_sec_j2000).tolist()
+
+    ephem_sec_j2000 = [spiceypy.scs2e(-96, s) for s in sclk_strs]
+    return [float(np.round(1e9 * i)) for i in ephem_sec_j2000]
 
 
 def _get_newest_kernel(

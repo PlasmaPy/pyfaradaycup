@@ -7,6 +7,7 @@ __all__ = ["Finding", "Severity", "ValidationResult", "validate_l0"]
 import collections
 import dataclasses
 import enum
+import functools
 import itertools
 import logging
 import pathlib
@@ -949,6 +950,7 @@ class _SpacecraftChecker(_PacketChecker):
             )
 
 
+@functools.cache
 def _spacecraft_apids() -> frozenset[int]:
     """
     Return the APIDs in any of the spacecraft housekeeping definition files.

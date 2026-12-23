@@ -21,7 +21,7 @@ import struct
 
 import pytest
 
-from pyfaradaycup.decommutator import ccsds_reader
+from pyfaradaycup.decommutator import _validation, ccsds_reader
 from pyfaradaycup.decommutator.ccsds_reader import (
     APID,
     _choose_file,
@@ -603,3 +603,42 @@ def test_read_file_sc_no_packets(
     assert data
     for values in data.values():
         assert all(value == [] for value in values.values())
+
+
+@pytest.mark.parametrize("spacecraft", [False, True])
+def test_read_file_reads_blk_once(
+    monkeypatch: pytest.MonkeyPatch, *, spacecraft: bool
+) -> None:
+    """Test that ``.blk`` files are read once per call."""
+    blk_opens = 0
+    original_open = pathlib.Path.open
+
+    def counting_open(  # ruff:ignore[ANN202, PLR0913]
+        self: pathlib.Path,
+        mode: str = "r",
+        buffering: int = -1,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ):
+        nonlocal blk_opens
+        if self.suffix == ".blk":
+            blk_opens += 1
+        return original_open(self, mode, buffering, encoding, errors, newline)
+
+    monkeypatch.setattr(pathlib.Path, "open", counting_open)
+    if spacecraft:
+        monkeypatch.setattr(_validation, "_spacecraft_apids", frozenset)
+        _read_file_sc(_SC_L0_FILE, ptp=True, gzip=True)
+    else:
+        _read_file(_L0_FILE)
+    assert blk_opens == 1
+
+
+def test_spacecraft_apids_is_cached() -> None:
+    """Test that ``_spacecraft_apids`` is cached."""
+    _validation._spacecraft_apids.cache_clear()
+    first = _validation._spacecraft_apids()
+    second = _validation._spacecraft_apids()
+    assert second is first
+    assert first
