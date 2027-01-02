@@ -117,3 +117,24 @@ def test_units_of_subseconds() -> None:
 def test_no_times() -> None:
     """Test that no clock times give no ephemeris times."""
     assert _secsubsec2scet([], []) == []
+
+
+def test_fallback_without_cyice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test ``spiceypy.scs2e`` fallback matches ``cyice.scs2e_v``."""
+    second = CLOCK_RECORDS[-1][0] // TICKS_PER_SECOND
+    subsec = [0, 128, 255]
+    expected = _secsubsec2scet([second] * len(subsec), subsec, spacecraft=True)
+    monkeypatch.setattr(spiceypy, "cyice", None, raising=False)
+    actual = _secsubsec2scet([second] * len(subsec), subsec, spacecraft=True)
+    assert actual == expected
+    assert all(
+        type(a) is float and type(b) is float
+        for a, b in zip(actual, expected, strict=True)
+    )
+
+
+@pytest.mark.parametrize(("sec", "subsec"), [([1], []), ([], [1])])
+def test_mismatched_lengths_raise(sec: list[int], subsec: list[int]) -> None:
+    """Test mismatched input lengths raise ``ValueError``."""
+    with pytest.raises(ValueError, match="zip"):
+        _secsubsec2scet(sec, subsec)
